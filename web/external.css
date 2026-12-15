@@ -1,0 +1,27 @@
+.external-form .setup {gap: 20px}
+.external-form .setup label {gap: 9px}
+.route {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+  background: var(--wash); border-radius: 17px; padding: 20px 10px;
+}
+.route .caption {font-size: 13px; margin-bottom: 7px}
+.route .rail {font-size: 16px}
+.amount-field {position: relative; display: flex; align-items: center; min-width: 0}
+.amount-field input {font-size: 28px; font-weight: 630; letter-spacing: -1px; padding: 12px 68px 12px 14px}
+.amount-field .unit {position: absolute; right: 15px; pointer-events: none}
+.privacy {margin-top: 16px; text-align: center}
+.privacy a {color: var(--hot); font-weight: 600}
+.payment-box {
+  background: var(--wash); border-radius: 17px; text-align: center; padding: 18px;
+  display: grid; justify-items: center; gap: 12px;
+}
+.payment-box strong {font-size: 24px; font-weight: 660; letter-spacing: -.5px}
+.payment-qr {width: min(260px, 100%); height: auto; border-radius: 10px}
+.network-form {margin-top: 16px}
+@media (max-width: 400px) {
+  .route {padding: 17px 3px; gap: 2px}
+  .route .rail {font-size: 14px; gap: 5px}
+  .route .switch {width: 40px; height: 40px}
+  .route .coin {width: 22px; height: 22px}
+}
+.return-to-swaps {width: 100%}

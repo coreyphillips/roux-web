@@ -6,6 +6,7 @@ import {
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
 import { BackupButton } from './BrowserConnections.js';
 import { browser, post } from './api.js';
+import { changeSession } from './local.js';
 
 const format = (n: number) => n.toLocaleString('en-US');
 const sats = (n: number) => format(n) + ' sats';
@@ -18,10 +19,13 @@ const statuses: Record<string, string> = {
   REFUND_BROADCAST: 'Confirming refund', REFUNDED: 'Refund confirmed'
 };
 const rail = (lightning: boolean) => lightning ? 'Lightning' : 'On-chain';
-const title = (swap: Swap) => swap.action === 'confirm' ? 'Awaiting approval' :
+export const title = (swap: Swap) =>
+  'funded' in swap && !swap.funded && !swap.action && ['PAYING','CREATED'].includes(swap.state)
+    ? swap.expiresAt <= Date.now() ? 'Offer expired' : 'Awaiting payment' :
+  'funded' in swap && swap.state === 'SETTLED' ? 'Provider claimed' : swap.action === 'confirm' ? 'Awaiting approval' :
   swap.action ? 'Needs attention' : statuses[swap.state] ?? swap.state;
 
-function Coin({lightning}: {lightning: boolean}) {
+export function Coin({lightning}: {lightning: boolean}) {
   return <span className={'coin ' + (lightning ? 'bolt' : 'bitcoin')}>
     {lightning ? <Zap size={17} fill="currentColor" /> : <Bitcoin size={21} strokeWidth={2.5} />}
   </span>;
@@ -145,10 +149,10 @@ export function Composer({connection, swaps, refresh}: {connection: Connection; 
           !current && valid ? 'Getting quote…' : 'Review swap'}
         {retryable ? <RotateCcw size={17} /> : <ArrowRight size={19} />}
       </button>
-      {browser && connection.mode === 'demo' && <a className="text-link" href="#connections">
-        Connect for live quotes or swaps <ArrowRight size={15} />
-      </a>}
-      {quotesOnly && <a className="text-link" href="#connections">Connect a wallet to swap <ArrowRight size={15} /></a>}
+      {browser && (connection.mode === 'demo' || quotesOnly) && <button className="text-link return-to-swaps" onClick={() => void changeSession(null)}>
+        Return to live swaps <ArrowRight size={15} />
+      </button>}
+      {!browser && quotesOnly && <a className="text-link" href="#connections">Connect a wallet to swap <ArrowRight size={15} /></a>}
     </section>
     {waiting.length > 0 && <a className="pending" href="#history"><Clock3 size={17} />
       {waiting.length} open {waiting.length === 1 ? 'swap' : 'swaps'}<ChevronRight size={17} /></a>}

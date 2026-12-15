@@ -1,3 +1,4 @@
+import { createExternalEngine } from './external.js';
 import { actions } from '../server/actions.js';
 import { createDemo } from '../server/demo.js';
 import { liquidityActions } from '../server/liquidity-actions.js';
@@ -30,13 +31,17 @@ export function session(engine: Engine = createDemo(notify)) {
 let active: ReturnType<typeof session> | undefined;
 
 export function currentSession() {
-  return active ??= session();
+  return active ??= session(createExternalEngine());
 }
 
 export async function changeSession(next: Engine | null) {
   const previous = active;
-  active = session(next ?? undefined);
+  active = session(next ?? createExternalEngine());
   notify();
-  if (next) window.location.hash = 'swap';
+  window.location.hash = 'swap';
   await previous?.close();
+}
+
+export function startDemo() {
+  return changeSession(createDemo(notify));
 }

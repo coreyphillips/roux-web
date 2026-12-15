@@ -36,6 +36,7 @@ export function BackupButton() {
 function Session({ engine, onChange }: Props) {
   const { connection } = engine.snapshot();
   const wallet = connection.mode === 'wallet';
+  const demo = connection.mode === 'demo';
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState(false);
   const [warn, setWarn] = useState(false);
@@ -56,7 +57,7 @@ function Session({ engine, onChange }: Props) {
   return <section className="card connections browser-connections">
     <div className="row"><h1>Connections</h1><span className="pill">{connection.network}</span></div>
     <dl className="facts">
-      <dt>Wallet</dt><dd>{wallet ? 'LND' : 'Quotes only'}</dd>
+      <dt>Wallet</dt><dd>{wallet ? 'LND' : demo ? 'Demo' : 'Quotes only'}</dd>
       <dt>Transport</dt><dd>{connection.transport}</dd>
       <dt>Beignet provider</dt><dd>{connection.connected ? 'Connected' : 'Disconnected'}</dd>
     </dl>
@@ -75,27 +76,27 @@ function Session({ engine, onChange }: Props) {
     </>}
     {warn && <p role="alert" className="error">Locking pauses monitoring, claims and refunds. It does not cancel pending payments. Unlock again promptly to resume.</p>}
     <button className="secondary" disabled={busy} onClick={disconnect}>
-      {wallet && <Lock size={16} />} {warn ? 'Lock and pause monitoring' : wallet ? 'Lock wallet' : 'Disconnect'}
+      {wallet && <Lock size={16} />} {warn ? 'Lock and pause monitoring' : wallet ? 'Lock and return to live swaps' : 'Return to live swaps'}
     </button>
     <a className="primary" href="#swap">{warn ? 'Keep monitoring' : 'Back to swaps'} <ArrowRight size={16} /></a>
   </section>;
 }
 
-function LocalWalletHelp() {
+export function LocalWalletHelp() {
   return <>
-    <h2>Open the wallet on localhost</h2>
-    <p className="muted">This file supports the demo and live quotes. Your wallet needs a stable web address for the encrypted recovery vault and LND permissions.</p>
+    <h2>Open Roux Web on localhost</h2>
+    <p className="muted">This file supports the demo and live quotes. Swaps need a stable web address for the encrypted recovery vault.</p>
     <p>In a terminal, open the extracted Roux Web folder and run</p>
     <pre>python3 -m http.server 4173 --bind 127.0.0.1</pre>
     <p className="muted note">Once it starts, open the address below. Use the same address and port each time. Keep the server and tab open during swaps.</p>
-    <a className="primary" href="http://127.0.0.1:4173/#connections" target="_blank" rel="noreferrer">
+    <a className="primary" href="http://127.0.0.1:4173/#swap" target="_blank" rel="noreferrer">
       Open 127.0.0.1:4173 <ArrowRight size={16} />
     </a>
     <a className="secondary" href="https://github.com/coreyphillips/roux-web#browser-wallet" target="_blank" rel="noreferrer">Wallet setup guide</a>
   </>;
 }
 
-function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { initialWallet?: boolean }) {
+export function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { initialWallet?: boolean }) {
   const [wallet, setWallet] = useState(initialWallet);
   const [network, setNetwork] = useState<Network>(initialWallet ? 'regtest' : 'mainnet');
   const [provider, setProvider] = useState(initialWallet ? '' : mainnetProvider);
@@ -264,6 +265,5 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
 }
 
 export function BrowserConnections(props: Props) {
-  return props.engine.snapshot().connection.mode === 'demo'
-    ? <Setup onChange={props.onChange} /> : <Session {...props} />;
+  return <Session {...props} />;
 }

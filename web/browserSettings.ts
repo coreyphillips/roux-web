@@ -24,7 +24,7 @@ export type BrowserSettings = {
   acceptTestWallet?: boolean;
 });
 
-function endpoint(value: string, name: string, protocol: 'https:' | 'wss:', local: boolean) {
+export function endpoint(value: string, name: string, protocol: 'https:' | 'wss:', local: boolean) {
   const failure = new PublicError('Check the ' + name + ' URL. Use ' + protocol + '// without credentials, query or fragment.');
   if (!/^[a-z]+:\/\//i.test(value) || /[\s\\?#]/.test(value)) throw failure;
   let url;

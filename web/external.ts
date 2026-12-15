@@ -1,0 +1,406 @@
+import type { RouxNetwork } from 'roux';
+import type { IReverseSwapRecord, ISubmarineSwapRecord } from 'roux/browser';
+import { mainnetProvider, PublicError, type Engine, type Swap, type Terms } from '../shared.js';
+import { endpoint, openedAsFile, validateBrowserSettings } from './browserSettings.js';
+
+type SDK = typeof import('roux/browser');
+type Swaps = InstanceType<SDK['SwapClient']>;
+type Peer = InstanceType<SDK['BrowserPeerLink']>;
+type Vault = import('roux/browser').BrowserVault;
+type Chain = InstanceType<SDK['EsploraChain']>;
+type RecordView = IReverseSwapRecord | ISubmarineSwapRecord;
+export type ExternalConfig = { network: RouxNetwork; chainUrl: string; provider: string };
+export const defaults: ExternalConfig = {
+  network: 'mainnet', provider: mainnetProvider, chainUrl: 'https://blockstream.info/api'
+};
+export type SwapInput = { address: string } & (
+  { direction: 'reverse'; amountSat: number } | { direction: 'submarine'; invoice: string }
+);
+export type Review = Terms & { address: string; invoice?: string; estimatedClaimSat?: number; claimCapSat?: number };
+export type Unlock = {
+  passphrase: string; vault: 'create' | 'open' | 'restore'; backup?: string; acceptMainnet?: boolean;
+};
+export type ExternalSwap = Swap & {
+  address: string; funded: boolean; canRefund: boolean; claimFeeSat?: number; claimCapSat?: number;
+  previouslyFunded: boolean; shortSat?: number; deadline?: boolean; publishing?: boolean;
+  claimCutoff?: number; paymentHash: string; refundCapSat?: number;
+};
+export type Payment = { value: string; uri: string };
+export type ExternalEngine = ReturnType<typeof createExternalEngine>;
+
+export function validateConfig(config: ExternalConfig) {
+  validateBrowserSettings({ ...config, mode: 'quotes' });
+  endpoint(config.chainUrl, 'Esplora', 'https:', config.network === 'regtest');
+}
+
+function safe(value: bigint) {
+  if (value < 0n || value > 2100000000000000n) throw new PublicError('Invalid Bitcoin amount.');
+  return Number(value);
+}
+
+function range(min: bigint, max: bigint) {
+  return new PublicError('The provider needs an on-chain amount between ' +
+    min.toLocaleString('en-US') + ' and ' + max.toLocaleString('en-US') + ' sats.');
+}
+
+function validateInvoice(sdk: SDK, invoice: string, network: RouxNetwork) {
+  let facts;
+  try {
+    if (!invoice || invoice.length > 16000) throw new Error();
+    facts = sdk.decodeSuppliedInvoice(invoice);
+  } catch {
+    throw new PublicError('Paste a valid BOLT 11 Lightning invoice.');
+  }
+  if (facts.network !== sdk.toBeignetNetwork(network)) throw new PublicError('This invoice is for another Bitcoin network.');
+  if (!facts.amountMsat || facts.amountMsat % 1000n !== 0n) {
+    throw new PublicError('Use an invoice with a fixed amount in whole sats.');
+  }
+  if (facts.expiresAt * 1000 <= Date.now()) throw new PublicError('This invoice has expired. Create a fresh invoice.');
+  return { amount: facts.amountMsat / 1000n, expires: facts.expiresAt * 1000 };
+}
+
+export function bitcoinUri(address: string, amountSat: number) {
+  const digits = BigInt(amountSat).toString().padStart(9, '0');
+  return 'bitcoin:' + address + '?amount=' + digits.slice(0, -8) + '.' + digits.slice(-8);
+}
+
+function blocked(): Promise<never> {
+  return Promise.reject(new PublicError('Use the external swap form.'));
+}
+
+// No provider or chain connection until the user requests a quote or recovery. Only the
+// browser UI can call the methods below. Nothing sensitive enters the Node API.
+export function createExternalEngine(
+  config: ExternalConfig = defaults,
+  notify: () => void = () => window.dispatchEvent(new Event('roux-change')),
+  load: () => Promise<SDK> = () => import('roux/browser')
+) {
+  const { provider, network, chainUrl } = config;
+  const pubkey = provider.split('@')[0].toLowerCase();
+  const binding = { network, provider: pubkey };
+  let sdk: SDK | undefined;
+  let link: Peer | undefined;
+  let peerKey: Uint8Array | undefined;
+  let vault: Vault | undefined;
+  let chain: Chain | undefined;
+  let swaps: Swaps | undefined;
+  let closing = false;
+  let busy: Promise<unknown> | undefined;
+  let proposal: Review | undefined;
+  let reconnectTimer: ReturnType<typeof setInterval> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let restoring: Promise<void> | undefined;
+  let dial: Promise<void> | undefined;
+  let tip = 0;
+  const backedUp = new Set<string>();
+  const errors = new Set<string>();
+  const tickFailures = new Map<string, number>();
+
+  async function checked<T>(job: () => Promise<T>, fallback: string): Promise<T> {
+    if (closing || busy) throw new PublicError('Wait for the current operation to finish.');
+    const pending = Promise.resolve().then(job);
+    busy = pending;
+    try { return await pending; }
+    catch (e) {
+      if (e instanceof PublicError) throw e;
+      if (sdk && e instanceof sdk.BrowserVaultError) throw new PublicError(e.message);
+      throw new PublicError(fallback);
+    } finally {
+      busy = undefined;
+      if (!closing) notify();
+    }
+  }
+
+  async function init() {
+    validateConfig({ network, provider, chainUrl });
+    sdk ??= await load();
+    if (closing) throw new PublicError('Session closed.');
+    chain ??= new sdk.EsploraChain(chainUrl, network);
+    return sdk;
+  }
+
+  async function reconnect() {
+    if (closing) throw new PublicError('Session closed.');
+    const lib = await init();
+    if (link?.isPeerConnected(pubkey)) return;
+    const transport = link ??= new lib.BrowserPeerLink({ network, privateKey: peerKey });
+    dial ??= transport.connectNode(lib.parseNodeUri(provider)).then(() => undefined)
+      .catch(() => { throw new PublicError('Cannot reach the swap provider. Retry or choose another provider in Advanced.'); })
+      .finally(() => { dial = undefined; if (!closing) notify(); });
+    return dial;
+  }
+
+  async function review(input: SwapInput): Promise<Review> {
+    return checked(async () => {
+      proposal = undefined;
+      const lib = await init();
+      const { direction } = input;
+      const address = input.address.trim();
+      try { lib.toOutputScript(address, network); }
+      catch { throw new PublicError('Enter a native SegWit or Taproot address for ' + network + '.'); }
+      const invoice = direction === 'submarine' ? input.invoice.trim().replace(/^lightning:/i, '') : undefined;
+      const parsed = invoice === undefined ? undefined : validateInvoice(lib, invoice, network);
+      const requested = direction === 'reverse' ? input.amountSat : safe(parsed!.amount);
+      if (!Number.isSafeInteger(requested) || requested < 1 || requested > 2100000000000000) {
+        throw new PublicError('Enter a positive amount in whole sats.');
+      }
+      await reconnect();
+      const client = swaps ?? new lib.SwapClient({ network, link: link!, refuseEphemeralStorage: true });
+      const quote = (amountSat: bigint) => client.quote(pubkey, { direction, amountSat });
+      let amount = BigInt(requested);
+      if (parsed) {
+        // Solve for the exact deposit, including the provider's amount-dependent
+        // fee. A supplied invoice cannot absorb a fee change after review.
+        const limits = await quote(0n);
+        if (!limits.accepted) throw new PublicError('The provider is not offering this swap direction.');
+        const { minSwapSat: min, maxSwapSat: max } = limits;
+        amount = await lib.submarineOnchainFor(parsed.amount, async probe => {
+          if (max && probe > max) throw range(min, max);
+          const q = await quote(probe < min ? min : probe);
+          if (!q.accepted) throw new PublicError('Provider declined this amount. Try a different invoice or provider.');
+          return q.totalFeeSat;
+        }, 0n);
+        if (amount < min || (max && amount > max)) throw range(min, max);
+      }
+      const q = await quote(amount);
+      if (amount < q.minSwapSat || (q.maxSwapSat && amount > q.maxSwapSat)) throw range(q.minSwapSat, q.maxSwapSat);
+      if (!q.accepted || !q.withinPolicy) throw new PublicError('No quote within the swap limits. Try another amount or provider.');
+      if (parsed && parsed.expires - Date.now() < q.invoiceExpirySeconds * 1000) {
+        throw new PublicError('Use a fresh invoice with more than ' + Math.ceil(q.invoiceExpirySeconds / 60) + ' minutes remaining.');
+      }
+      if (parsed && amount !== parsed.amount + q.totalFeeSat) throw new PublicError('The fee changed. Review a new quote.');
+      const terms: Review = {
+        direction, address, invoice, amountSat: safe(amount), feeSat: safe(q.totalFeeSat),
+        invoiceSat: safe(q.invoiceAmountMsat / 1000n),
+        confirmations: parsed ? q.fundingConfirmations : client.policy.minFundingConfirmations
+      };
+      if (!parsed) {
+        const rate = await chain!.estimateFeeRateSatPerVb(2) ?? client.policy.defaultFeeRateSatPerVb;
+        terms.claimCapSat = safe(client.policy.maxClaimFeeSat);
+        terms.estimatedClaimSat = Math.min(terms.claimCapSat, Math.ceil(rate * 150));
+        if (terms.estimatedClaimSat + 546 >= requested) throw new PublicError('This amount is too small to cover the estimated claim fee.');
+      }
+      proposal = Object.freeze(terms);
+      return proposal;
+    }, 'Unable to verify a quote. Check the provider and try again.');
+  }
+
+  function view(r: RecordView): ExternalSwap {
+    const sub = 'invoiceSource' in r;
+    const id = r.swapIdHex;
+    const dest = sub ? r.refundDestinationScriptHex : r.destinationScriptHex;
+    const attempt = sub ? r.refund?.attempts.at(-1) : r.claim?.attempts.at(-1);
+    const short = sub && !r.funding ? r.shortDeposit : undefined;
+    const previouslyFunded = !!(sub ? r.externalDepositSeen : r.payment?.fundingSeen);
+    const done = finished(r);
+    const publishing = !done && (r.state === 'CLAIM_BROADCAST' || r.state === 'REFUND_BROADCAST') &&
+      (!attempt?.broadcastAt || !!r.lastError);
+    const syncError = !done && (tickFailures.get(id) ?? 0) > Date.now() - 60000;
+    const expiry = sub ? Math.min(r.providerExpiresAt, r.invoiceExpiresAt - (r.minInvoiceExpirySeconds ?? 0)) : r.invoiceExpiresAt;
+    return {
+      id, createdAt: r.createdAt, refundHeight: r.refundHeight, state: r.state,
+      address: sdk!.destinationAddress(dest, network), direction: sub ? 'submarine' : 'reverse',
+      funded: !!r.funding, previouslyFunded, publishing, paymentHash: r.paymentHashHex,
+      claimCutoff: sub ? undefined : r.refundHeight - swaps!.policy.claimSafetyBlocks,
+      refundCapSat: sub ? safe(swaps!.policy.maxRefundFeeSat) : undefined,
+      deadline: !done && !sub && !!r.claimDeadlinePassedAt,
+      shortSat: short ? safe(BigInt(short.valueSat)) : undefined,
+      txid: r.resolution?.txidHex ?? (attempt?.broadcastAt ? attempt.txidHex : undefined) ?? r.funding?.txidHex ?? short?.txidHex,
+      expiresAt: 1000 * expiry,
+      amountSat: safe(BigInt(r.onchainAmountSat)), feeSat: safe(BigInt(r.totalFeeSat)),
+      invoiceSat: safe(BigInt(r.invoiceAmountMsat) / 1000n),
+      confirmations: sub ? r.providerFundingConfirmations : swaps!.policy.minFundingConfirmations,
+      claimFeeSat: !sub && attempt?.broadcastAt ? safe(BigInt(attempt.feeSat)) : undefined,
+      claimCapSat: sub ? undefined : safe(swaps!.policy.maxClaimFeeSat),
+      canRefund: sub && tip >= r.refundHeight && ((!!r.funding && ['FUNDING','FUNDED'].includes(r.state)) ||
+        (!!short && r.state === 'CREATED')),
+      action: !done && (errors.has(id) || !!short || !!r.lastError || syncError || (!sub && r.claimDeadlinePassedAt) ||
+        (!r.funding && previouslyFunded)) ? 'attention' : undefined
+    };
+  }
+
+  function snapshot() {
+    const records = swaps ? [...swaps.reverse.list(), ...swaps.submarine.list()] : [];
+    return {
+      connection: {
+        mode: 'external' as const, network, provider: pubkey, node: 'standalone' as const,
+        connected: link?.isPeerConnected(pubkey) ?? false, transport: provider.includes('@iroh:') ? 'Iroh' : 'WebSocket'
+      },
+      swaps: records.map(s => view(s.record())).sort((a,b) => b.createdAt - a.createdAt)
+    };
+  }
+
+  async function sampleHeight() {
+    try { tip = await chain!.currentHeight(); }
+    catch { tip = 0; }
+    if (!closing) notify();
+  }
+
+  async function resume() {
+    if (!swaps || closing) return;
+    const reports = await Promise.all([swaps.reverse.resume({ run: true }), swaps.submarine.resume({ run: true })]);
+    errors.clear();
+    for (const report of reports) for (const item of report.errors) errors.add(item.swapIdHex);
+    if (errors.size && !closing) retry = setTimeout(() => { restoring = resume(); }, swaps.policy.chainPollMs);
+    if (!closing) notify();
+  }
+
+  function warn(event: BeforeUnloadEvent) {
+    if (!busy && !snapshot().swaps.some(s => !finished(s))) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+
+  async function unlock(input: Unlock) {
+    return checked(async () => {
+      if (vault) throw new PublicError('Recovery is already unlocked.');
+      if (openedAsFile()) throw new PublicError('Open this app on localhost or HTTPS for reliable recovery storage.');
+      if (typeof window !== 'undefined' && window.top !== window.self) throw new PublicError('Open Roux Web directly in its own tab.');
+      if (network === 'mainnet' && input.acceptMainnet !== true) throw new PublicError('Confirm the mainnet warning first.');
+      const lib = await init();
+      try { await chain!.verifyNetwork(); }
+      catch { throw new PublicError('Cannot verify the Bitcoin network. Check the Esplora URL and connection in Advanced.'); }
+      const target = { ...binding, passphrase: input.passphrase };
+      await link?.close();
+      link = undefined;
+      const opened = input.vault === 'create' ? await lib.BrowserVault.createExternal(target)
+        : input.vault === 'restore' ? await lib.BrowserVault.restoreExternal(target, input.backup!)
+        : await lib.BrowserVault.openExternal(target);
+      try {
+        vault = opened;
+        peerKey = opened.peerKey();
+        link = new lib.BrowserPeerLink({ network, privateKey: peerKey });
+        swaps = new lib.SwapClient({
+          network, link, storage: opened, chain,
+          log(action, data) {
+            // Never forward raw peer, wallet or chain errors to the UI.
+            if (action === 'swap_tick_failed' && typeof data.swapId === 'string') {
+              tickFailures.set(data.swapId, Date.now());
+              if (!closing) notify();
+            }
+          }
+        });
+        swaps.reverse.onChange(notify);
+        swaps.submarine.onChange(notify);
+        if (typeof window !== 'undefined') window.addEventListener('beforeunload', warn);
+        const dialProvider = () => void reconnect().catch(() => {});
+        dialProvider();
+        void sampleHeight();
+        reconnectTimer = setInterval(() => { dialProvider(); void sampleHeight(); }, 60_000);
+        await (restoring = resume());
+      } catch (error) {
+        await dispose();
+        throw error;
+      }
+    }, 'Unable to unlock recovery. Check your backup, passphrase and browser storage.');
+  }
+
+  async function create(reviewed: Review) {
+    return checked(async () => {
+      if (!vault || !swaps || !sdk || !proposal || proposal !== reviewed) {
+        throw new PublicError('Unlock recovery and review a fresh quote first.');
+      }
+      proposal = undefined;
+      const script = sdk.toOutputScript(reviewed.address, network);
+      const terms = { amountSat: reviewed.amountSat, maxTotalFeeSat: reviewed.feeSat };
+      await reconnect();
+      const failed = (id: string) => { errors.add(id); if (!closing) notify(); };
+      if (reviewed.direction === 'reverse') {
+        const swap = await swaps.reverse.create(pubkey, { ...terms, destinationScript: script, externalPayment: true });
+        void swap.run().catch(() => failed(swap.swapIdHex));
+        return swap.swapIdHex;
+      }
+      const swap = await swaps.submarine.create(pubkey, {
+        ...terms, refundDestinationScript: script, externalInvoice: true, invoice: reviewed.invoice
+      });
+      void swap.run({ fund: false }).catch(() => failed(swap.swapIdHex));
+      return swap.swapIdHex;
+    }, 'Could not verify or save the contract. Check history before getting a new quote. Use a fresh invoice for each swap.');
+  }
+
+  function backup() {
+    if (!vault || closing) throw new PublicError('Unlock recovery to export your backup.');
+    const ids = snapshot().swaps.map(s => s.id);
+    const data = vault.exportBackup();
+    for (const id of ids) backedUp.add(id);
+    return data;
+  }
+
+  async function payment(id: string): Promise<Payment> {
+    return checked(async () => {
+      if (!backedUp.has(id)) throw new PublicError('Save a recovery backup before paying.');
+      const rev = swaps?.reverse.get(id);
+      const sub = swaps?.submarine.get(id);
+      const stop = new PublicError('Payment is no longer available. Check history and your wallet before taking further action.');
+      if (!swaps || !chain || (!rev && !sub) || (rev && sub)) throw stop;
+      // A recovered record can predate a deposit. Refresh before revealing
+      // instructions, even if the background loop is already running.
+      if (sub) {
+        await sub.tick();
+        await sub.checkExternalFunding();
+        const r = sub.record();
+        if (r.state !== 'CREATED' || r.externalDepositSeen || r.shortDeposit || r.funding || Date.now() >= view(r).expiresAt) throw stop;
+        return { value: r.htlcAddress, uri: bitcoinUri(r.htlcAddress, safe(BigInt(r.onchainAmountSat))) };
+      }
+      await rev!.tick();
+      const height = await chain.currentHeight();
+      const r = rev!.record();
+      if (!r.payment?.external || r.payment.fundingSeen || r.funding || r.state !== 'PAYING' || Date.now() >= r.invoiceExpiresAt * 1000 ||
+          !Number.isSafeInteger(height) || height < 1 ||
+          height + swaps.policy.minFundingConfirmations >= r.refundHeight - swaps.policy.claimSafetyBlocks) throw stop;
+      return { value: r.bolt11, uri: 'lightning:' + r.bolt11 };
+    }, 'Could not verify a safe payment window. Check the chain connection and your wallet. Do not pay twice.');
+  }
+
+  async function refund(id: string, verifiedUnpaid: boolean) {
+    return checked(async () => {
+      const swap = swaps?.submarine.get(id);
+      if (!swap || verifiedUnpaid !== true || swap.record().invoiceSource !== 'external') {
+        throw new PublicError('Confirm the invoice is unpaid with no payment pending.');
+      }
+      await swap.tick();
+      await sampleHeight();
+      if (!view(swap.record()).canRefund) throw new PublicError('This deposit is not eligible for a refund.');
+      await swap.refund({ allowUnknownInvoice: true });
+    }, 'Unable to verify or broadcast the refund. Check history and the Bitcoin network before retrying.');
+  }
+
+  async function dispose() {
+    closing = true;
+    clearInterval(reconnectTimer);
+    clearTimeout(retry);
+    if (typeof window !== 'undefined') window.removeEventListener('beforeunload', warn);
+    try { await swaps?.stop(); }
+    finally {
+      try { await link?.close(); }
+      finally {
+        peerKey?.fill(0);
+        chain?.close();
+        await vault?.close();
+        vault = undefined;
+        swaps = undefined;
+        proposal = undefined;
+      }
+    }
+  }
+
+  async function close() {
+    if (closing) return;
+    closing = true;
+    await Promise.allSettled([busy, restoring]);
+    await dispose();
+  }
+
+  const engine = {
+    snapshot, close, reconnect, quote: blocked, prepare: blocked, confirm: blocked,
+    config: Object.freeze({network, provider, chainUrl}), review, unlock, create, backup, payment, refund,
+    get unlocked() { return !!vault && !closing; },
+    get working() { return !!busy; },
+    async hasVault() { return (await load()).BrowserVault.hasExternal(binding); }
+  };
+  return engine satisfies Engine;
+}
+
+export function finished(s: { state: string }) {
+  return ['CLAIMED', 'SETTLED', 'CANCELLED', 'PAYMENT_FAILED', 'EXPIRED', 'REFUNDED'].includes(s.state);
+}

@@ -27,3 +27,17 @@ test('the static demo runs the entire review and approval path without fetch', a
   await local.request('liquidity', {body: JSON.stringify({action: 'jit', amountSat: 100000})});
   assert.equal(network.mock.callCount(), 0);
 });
+
+test('a fresh browser session starts on external mainnet swaps without network traffic', async t => {
+  const network = t.mock.method(globalThis, 'fetch', () => { throw new Error('Unexpected request'); });
+  const { currentSession } = await import('../web/local.js');
+  const current = currentSession();
+  t.after(() => current.close());
+  const state = await current.request<Snapshot>('state');
+  assert.equal(state.connection.mode, 'external');
+  assert.equal(state.connection.node, 'standalone');
+  assert.equal(state.connection.network, 'mainnet');
+  assert.equal(state.connection.connected, false);
+  assert.deepEqual(state.swaps, []);
+  assert.equal(network.mock.callCount(), 0);
+});

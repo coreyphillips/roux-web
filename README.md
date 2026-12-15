@@ -1,28 +1,43 @@
 # Roux Web
 
-Swap bitcoin between Lightning and the chain with [Roux](https://github.com/coreyphillips/roux) and a Beignet provider. [Open Roux Web](https://coreyphillips.github.io/roux-web/) to try the demo or get a live quote. The static app runs in your browser. The original Node.js app supports LND and Core Lightning.
+Swap bitcoin between Lightning and the chain with [Roux](https://github.com/coreyphillips/roux) and a Beignet provider. [Open Roux Web](https://coreyphillips.github.io/roux-web/) to swap in either direction without connecting a wallet. The static app runs in your browser. The original Node.js app supports LND and Core Lightning.
 
 | Deployment | Quotes | Wallet and swaps | Other features |
 | --- | --- | --- | --- |
-| [GitHub Pages](https://coreyphillips.github.io/roux-web/) | Live, including mainnet | LND on regtest, signet, testnet and mainnet with explicit opt-in | Offline demo |
-| [Standalone browser build](https://coreyphillips.github.io/roux-web/roux-web.zip) | Live | LND, including explicit mainnet opt-in | Offline demo |
+| [GitHub Pages](https://coreyphillips.github.io/roux-web/) | Live, including mainnet | External payments by default, optional LND | Offline demo |
+| [Standalone browser build](https://coreyphillips.github.io/roux-web/roux-web.zip) | Live | External payments or LND on HTTPS or localhost | Offline demo |
 | [Node.js](#run-with-nodejs) or [Docker](#docker) | Live | LND and Core Lightning with Bitcoin Core | Live inbound liquidity, direct funding and persistent monitoring |
 
 Use the **Theme** menu beside the connection button to choose **Light**, **Dark** or **System**. Light is the default. System follows your device, and the app remembers your choice when browser storage is available.
 
+## Swap without connecting a wallet
+
+Open [Swap](https://coreyphillips.github.io/roux-web/#swap). The browser app defaults to mainnet. Use the arrows to switch direction.
+
+* **Lightning to on-chain**. Enter the on-chain amount before the claim fee and a native SegWit or Taproot receive address. Review the Lightning total, provider fee and estimated payout. Once the contract and backup are saved, pay the Lightning invoice from your preferred wallet by scanning the QR or copying the invoice. It can show as pending while the provider funds the contract and the browser claims the bitcoin to your address.
+* **On-chain to Lightning**. Generate a fresh, fixed-amount BOLT 11 invoice in your own receiving wallet. Use whole sats and allow plenty of time for Bitcoin confirmations. Paste the invoice and supply a native SegWit or Taproot refund address you control. Once the contract and backup are saved, scan the Bitcoin QR or copy the deposit address. Send the exact amount in one output, once, with the network fee added separately. Never split, top up or repeat a deposit. The provider attempts to pay your invoice after the required confirmations.
+
+Select **Review swap** to get live fees. The app validates the address and invoice locally. **Create swap** sends the receiving invoice to the provider for on-chain to Lightning swaps. No wallet password, seed or node credentials are required. Use a new recovery passphrase, save the encrypted backup before paying, and keep the passphrase separately. Download an updated backup for each new swap. The QR is generated locally.
+
+**Keep the tab open, awake and unlocked.** A suspended or closed browser cannot claim funds. Return to [History](https://coreyphillips.github.io/roux-web/#history) to resume promptly after a reload. If browser storage was lost, restore the latest backup and enter its passphrase in an empty profile. Stop any previous session. Backups are specific to a network and provider key. Save your provider pairing URI and network with the backup. If you used custom settings, reselect them under **Advanced** before unlocking. A stale backup can miss transactions. Check your wallet before sending any payment.
+
+**Check your own receiving wallet for Lightning settlement.** A provider claim proves knowledge of the invoice secret. Roux cannot see pending payments or the receiving wallet's balance. Use a fresh invoice only for this swap and keep its preimage private. If payment fails, wait for the displayed refund height, confirm in your wallet that the invoice is unpaid with nothing pending, then request a refund in the swap details. Refunds are manual and deduct a miner fee. Small or split deposits may be unrecoverable.
+
+The default mainnet chain service is [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md). It sees chain requests and broadcasts and is trusted for confirmation depth and chain membership. Choose a trusted alternative in **Advanced**. Mainnet uses real bitcoin. Review the [hosting considerations](#browser-wallet) before paying. The optional LND vault is separate from external swaps.
+
 ## Get a live quote
 
-Open [Connections](https://coreyphillips.github.io/roux-web/#connections), leave **Live quotes** selected and click **Connect for live quotes**. Enter the on-chain amount in sats, switch direction with the arrows and expand **Provider fee** to see limits and confirmations. No wallet is needed. The initial offline demo uses simulated amounts until you connect.
+For quotes without entering an address, open [Advanced](https://coreyphillips.github.io/roux-web/#connections), select **Live quotes only** and click **Connect for live quotes**. Enter the on-chain amount in sats, switch direction with the arrows and expand **Provider fee** to see limits and confirmations. No wallet is needed. Use **Advanced** then **Try offline demo** for simulated swaps.
 
 The static app runs the same swap client as Node via `roux/browser`. It talks directly to a Beignet peer over secure WebSocket or Iroh via WebAssembly. An Iroh URI must include the HTTPS relay hint. The relay sees your IP address and the provider sees your quote requests. The app has no Roux HTTP backend, API keys or proxy. Live services still require internet access and a compatible provider.
 
 ## Browser wallet
 
-**Mainnet swaps spend real bitcoin.** To enable them, open [Connections](https://coreyphillips.github.io/roux-web/#connections) in its own tab, choose **LND wallet**, select **mainnet** and acknowledge the spending risk. Regtest remains the wallet default. If you already have a test vault, use a separate browser profile for mainnet to preserve the original vault.
+**Mainnet swaps spend real bitcoin.** To enable them, open [Advanced](https://coreyphillips.github.io/roux-web/#connections) in its own tab, choose **Connect LND wallet**, select **mainnet** and acknowledge the spending risk. Regtest remains the wallet default. If you already have a test vault, use a separate browser profile for mainnet to preserve the original vault.
 
 [GitHub advises against sensitive transactions on Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Other projects served from the same host [share the browser origin](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy). A CORS permission for that origin covers every project on it. For better isolation, serve a reviewed [standalone build](#standalone-browser-build) on a dedicated origin you control or use the Node app.
 
-1. Select **Connect**, then **LND wallet**. Choose the network and verify the Beignet pairing URI. Mainnet starts with the public provider used for quotes. You can replace it with your own. The provider must offer the requested swap direction and have a route to or from your node.
+1. Select **Advanced**, then **Connect LND wallet**. Choose the network and verify the Beignet pairing URI. Mainnet starts with the public provider used for quotes. You can replace it with your own. The provider must offer the requested swap direction and have a route to or from your node.
 2. Supply your own LND REST and trusted Esplora API base URLs. Use browser-trusted HTTPS certificates. The APIs must allow the exact web origin via CORS, including GET, POST and OPTIONS, Content-Type and the LND Grpc-Metadata-macaroon header. Origins have no path. Avoid exposing your node publicly or enabling wildcard access. Plain HTTP and WebSocket are limited to loopback on regtest. Browser mixed-content or local network protections may require a local build.
 3. Verify the LND URL. Use a short-lived, [narrowly scoped LND macaroon](https://docs.lightning.engineering/lightning-network-tools/lnd/macaroons) in hex. Never enter an admin macaroon. The adapter uses GetInfo, NewAddress, SendPaymentSync, ListPayments, AddInvoice, LookupInvoice, SendCoins and GetTransactions. It checks the node and network before spending. Only the selected LND endpoint receives the macaroon. The app keeps it in memory until you lock or close the session. Esplora sees chain queries and broadcasts. You trust it for chain membership and confirmation depth.
 4. Create a recovery vault with a unique passphrase. Review the [fees](#swaps-and-fees), then select **Review swap**. Save the encrypted backup and keep the passphrase separately. Confirm only after checking the verified terms. The approval can send a payment or broadcast a funding transaction.
@@ -32,13 +47,13 @@ The static app runs the same swap client as Node via `roux/browser`. It talks di
 
 The encrypted vault in site storage holds the peer identity, swap secrets and ledger. It uses Web Crypto, Web Locks and local storage, and supports one node, network and provider per browser profile and origin. Download a fresh backup after each change. Clearing site data, private browsing, eviction or losing the passphrase can prevent recovery. Code running on the same origin can access an unlocked session.
 
-After a reload, go to **Connect**, choose **LND wallet** and unlock using the original node, network, provider and passphrase. Check **History** before submitting anything else. If site data was lost, first stop the original session. Select **Restore an encrypted backup** in an empty browser profile and use the latest backup. Never run two copies. A stale backup can omit payments and contracts. Check your node and the chain before retrying. The browser vault and Node ledger use different formats.
+After a reload, go to **Advanced**, choose **Connect LND wallet** and unlock using the original node, network, provider and passphrase. Check **History** before submitting anything else. If site data was lost, first stop the original session. Select **Restore an encrypted backup** in an empty browser profile and use the latest backup. Never run two copies. A stale backup can omit payments and contracts. Check your node and the chain before retrying. The browser vault and Node ledger use different formats.
 
 ### Standalone browser build
 
 Download the [static files](https://coreyphillips.github.io/roux-web/roux-web.zip) and [SHA-256 checksum](https://coreyphillips.github.io/roux-web/roux-web.zip.sha256) or build from a reviewed checkout with `npm ci && npm run build:browser`. Extract the ZIP and double-click **index.html** for the offline demo and live quotes. The HTML contains the code, styles, font, icon and WebAssembly. Live quotes still require a provider connection.
 
-For wallet access, use HTTPS on a dedicated trusted origin or localhost. Browsers [handle storage for local files inconsistently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). Do not allow the [`null` origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin#directives) on your node. To run locally, open a terminal in the extracted directory or `dist/browser`, run the command below and open [127.0.0.1:4173](http://127.0.0.1:4173/).
+For swaps and wallet access, use HTTPS on a dedicated trusted origin or localhost. Browsers [handle storage for local files inconsistently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). Do not allow the [`null` origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin#directives) on your node. To run locally, open a terminal in the extracted directory or `dist/browser`, run the command below and open [127.0.0.1:4173](http://127.0.0.1:4173/).
 
 ```sh
 python3 -m http.server 4173 --bind 127.0.0.1

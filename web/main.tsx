@@ -6,6 +6,8 @@ import { BrowserConnections } from './BrowserConnections.js';
 import { currentSession, changeSession } from './local.js';
 import { browser, request, post, SignInRequired } from './api.js';
 import { Activity, Composer, CopyValue, Detail } from './Swap.js';
+import { External } from './ExternalSwap.js';
+import type { ExternalEngine } from './external.js';
 import { ThemePicker } from './ThemePicker.js';
 import { Setup } from './Setup.js';
 import { Liquidity } from './Liquidity.js';
@@ -18,7 +20,7 @@ const nav = [
   {hash:'liquidity', label:'Liquidity', Icon:Droplets}
 ];
 
-const labels = {demo:'Demo', quotes:'Quotes only', wallet:'Wallet'};
+const labels = {external:'External wallet', demo:'Demo', quotes:'Quotes only', wallet:'Wallet'};
 const nodes = {demo:'Simulated node', standalone:'Standalone', lnd:'LND', cln:'Core Lightning'};
 
 function Connections({connection: c, refresh}: {connection: Connection; refresh: () => void}) {
@@ -122,6 +124,7 @@ function App() {
   }, [refresh]);
 
   const c = state?.connection;
+  const external = browser && c?.mode === 'external';
   const demo = c?.mode === 'demo';
   return <>
     <header className="shell"><div className="bar">
@@ -132,12 +135,13 @@ function App() {
         </a>)}</nav>
       <div className="toolbar">
         <ThemePicker />
-        {c && <a href="#connections" className="connection" aria-label="Connections" aria-current={current === 'connections' ? 'page' : undefined}>
+        {c && <a href="#connections" className="connection" aria-label={external ? 'Advanced settings' : 'Connections'} aria-current={current === 'connections' ? 'page' : undefined}>
+          {external ? 'Advanced' : <>
           <span className={'led ' + (offline || !c.connected ? 'off' : demo ? 'simulated' : '')} />
           {demo && browser ? 'Connect' : <span>
             <span className="node-status">{demo ? 'Demo' : !c.connected ? 'Disconnected' : c.mode === 'wallet' ? nodes[c.node] : 'Quotes'} · </span>{c.network}
           </span>}
-          <ChevronDown size={15} />
+          </>}<ChevronDown size={15} />
         </a>}
       </div>
     </div></header>
@@ -147,7 +151,8 @@ function App() {
         <p>{error || (offline ? browser ? 'Check your vault and connection before retrying any payment.' : 'Check that Roux Web is running. Check history before retrying any payment.' : '')}</p>
         {offline && <button className="secondary" onClick={refresh}>Try again</button>}
       </section> : <>
-        {current === 'connections' ? (browser
+        {external ? <External engine={currentSession().engine as ExternalEngine} screen={current} id={id} /> :
+          current === 'connections' ? (browser
           ? <BrowserConnections engine={currentSession().engine} onChange={changeSession} />
           : <Connections connection={c} refresh={refresh} />) :
           current === 'liquidity' && (!browser || demo) ? <Liquidity connection={c} /> :
@@ -157,7 +162,7 @@ function App() {
         {browser && c.mode === 'wallet' && current !== 'connections' &&
           <p className="muted note monitor">Keep this tab open and unlocked for claims and refunds. <a href="#connections">Manage wallet</a></p>}
         <footer><Radio size={15} />
-          {demo ? 'Offline demo · No real funds' :
+          {external ? 'No wallet connection required' : demo ? 'Offline demo · No real funds' :
             c.mode === 'quotes' ? 'Live quotes · No wallet connected' : 'Wallet mode · ' + c.network}
         </footer>
       </>}
