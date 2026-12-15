@@ -34,7 +34,9 @@ After a reload, go to **Connect**, choose **LND wallet** and unlock using the or
 
 ### Standalone browser build
 
-Download the [static files](https://coreyphillips.github.io/roux-web/roux-web.zip) and [SHA-256 checksum](https://coreyphillips.github.io/roux-web/roux-web.zip.sha256) or build from a reviewed checkout with `npm ci && npm run build:browser`. Serve only the extracted files or `dist/browser` over HTTPS on a dedicated trusted origin with the correct WebAssembly MIME type. For local use, run this in the extracted directory and open [127.0.0.1:4173](http://127.0.0.1:4173/).
+Download the [static files](https://coreyphillips.github.io/roux-web/roux-web.zip) and [SHA-256 checksum](https://coreyphillips.github.io/roux-web/roux-web.zip.sha256) or build from a reviewed checkout with `npm ci && npm run build:browser`. Extract the ZIP and double-click **index.html** for the offline demo and live quotes. The HTML contains the code, styles, font, icon and WebAssembly. Live quotes still require a provider connection.
+
+For wallet access, use HTTPS on a dedicated trusted origin or localhost. Browsers [handle storage for local files inconsistently](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage#description). Do not allow the [`null` origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin#directives) on your node. To run locally, open a terminal in the extracted directory or `dist/browser`, run the command below and open [127.0.0.1:4173](http://127.0.0.1:4173/).
 
 ```sh
 python3 -m http.server 4173 --bind 127.0.0.1

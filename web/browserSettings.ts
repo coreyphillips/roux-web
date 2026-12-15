@@ -5,6 +5,10 @@ export const hostedPages = import.meta.env?.MODE === 'pages' ||
   (typeof location !== 'undefined' && /(^|\.)github\.io$/i.test(location.hostname));
 export const networks = ['regtest', 'signet', 'testnet', 'mainnet'] as const;
 
+export function openedAsFile() {
+  return typeof location !== 'undefined' && location.protocol === 'file:';
+}
+
 export type BrowserSettings = {
   network: RouxNetwork;
   provider: string;
@@ -49,6 +53,7 @@ export function validateBrowserSettings(settings: BrowserSettings, pages = hoste
     endpoint(address, 'provider', 'wss:', local);
   }
   if (mode === 'quotes') return;
+  if (openedAsFile()) throw new PublicError('Open Roux Web on localhost or HTTPS to connect a wallet.');
   if (network === 'mainnet') {
     if (settings.acceptMainnet !== true) throw new PublicError('Acknowledge real bitcoin spending to continue.');
   } else if (pages && !settings.acceptTestWallet) {

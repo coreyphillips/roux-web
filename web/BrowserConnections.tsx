@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Download, Lock, Radio, RotateCcw, Wallet } from 'lucide-react';
 import { mainnetProvider, PublicError, type Engine } from '../shared.js';
 import { createBrowserEngine, monitoring } from './browserEngine.js';
-import { hostedPages, networks, type BrowserSettings } from './browserSettings.js';
+import { hostedPages, networks, openedAsFile, type BrowserSettings } from './browserSettings.js';
 import './browserConnections.css';
 
 type Props = { engine: Engine; onChange: (next: Engine | null) => void };
@@ -81,6 +81,20 @@ function Session({ engine, onChange }: Props) {
   </section>;
 }
 
+function LocalWalletHelp() {
+  return <>
+    <h2>Open the wallet on localhost</h2>
+    <p className="muted">This file supports the demo and live quotes. Your wallet needs a stable web address for the encrypted recovery vault and LND permissions.</p>
+    <p>In a terminal, open the extracted Roux Web folder and run</p>
+    <pre>python3 -m http.server 4173 --bind 127.0.0.1</pre>
+    <p className="muted note">Once it starts, open the address below. Use the same address and port each time. Keep the server and tab open during swaps.</p>
+    <a className="primary" href="http://127.0.0.1:4173/#connections" target="_blank" rel="noreferrer">
+      Open 127.0.0.1:4173 <ArrowRight size={16} />
+    </a>
+    <a className="secondary" href="https://github.com/coreyphillips/roux-web#browser-wallet" target="_blank" rel="noreferrer">Wallet setup guide</a>
+  </>;
+}
+
 function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { initialWallet?: boolean }) {
   const [wallet, setWallet] = useState(initialWallet);
   const [network, setNetwork] = useState<Network>(initialWallet ? 'regtest' : 'mainnet');
@@ -105,7 +119,7 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
   }, []);
 
   useEffect(() => {
-    if (!wallet) return;
+    if (!wallet || openedAsFile()) return;
     let active = true;
     import('roux/browser').then(({ BrowserVault }) => {
       if (active) setSlot(BrowserVault.exists() ? 'saved' : 'empty');
@@ -174,6 +188,7 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
         <Wallet size={17} /> LND wallet
       </button>
     </div>
+    {wallet && openedAsFile() ? <LocalWalletHelp /> : <>
     <p className="muted note">{wallet
       ? 'Connect directly to your LND node and trusted Esplora API. Both endpoints must allow this site via CORS.'
       : 'Check current swap fees without a wallet. Connecting may reveal your IP address to the provider or relay.'}</p>
@@ -244,6 +259,7 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
         {wallet && slot === 'saved' && <BackupButton />}
       </fieldset>
     </form>
+    </>}
   </section>;
 }
 

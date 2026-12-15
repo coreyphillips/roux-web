@@ -66,3 +66,18 @@ test('invalid credentials and recovery options fail before connecting', () => {
   assert.throws(() => validateBrowserSettings({ ...common, passphrase: 'short' }, false), /passphrase/);
   assert.throws(() => validateBrowserSettings({ ...common, vault: 'restore' }, false), /backup/);
 });
+
+test('opening the download as a file allows quotes and keeps wallet credentials off opaque origins', t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', {configurable: true, value: { protocol: 'file:' }});
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'location', original);
+    else Reflect.deleteProperty(globalThis, 'location');
+  });
+  validateBrowserSettings({ mode: 'quotes', network: 'mainnet', provider: mainnetProvider });
+  for (const network of networks) {
+    assert.throws(() => validateBrowserSettings({
+      ...common, network, acceptMainnet: true, acceptTestWallet: true
+    }), /localhost or HTTPS/);
+  }
+});

@@ -10,6 +10,7 @@ import { Setup } from './Setup.js';
 import { Liquidity } from './Liquidity.js';
 import './style.css';
 
+const iconUrl = document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href;
 const nav = [
   {hash:'swap', label:'Swap', Icon:ArrowDownUp},
   {hash:'history', label:'History', Icon:History},
@@ -123,7 +124,7 @@ function App() {
   const demo = c?.mode === 'demo';
   return <>
     <header className="shell"><div className="bar">
-      <a href="#swap" className="brand"><img src={import.meta.env.BASE_URL + 'icon.svg'} width="34" height="34" alt="" />Roux</a>
+      <a href="#swap" className="brand"><img src={iconUrl} width="34" height="34" alt="" />Roux</a>
       <nav aria-label="Main">{nav.filter(item => !browser || demo || item.hash !== 'liquidity').map(({hash,label,Icon}) =>
         <a key={hash} href={'#'+hash} aria-current={current === hash ? 'page' : undefined}>
           <Icon size={17} strokeWidth={2.1} />{label}
