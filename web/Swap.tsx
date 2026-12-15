@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
 import { BackupButton } from './BrowserConnections.js';
+import { transactionUrl } from './progress.js';
 import { browser, post } from './api.js';
 import { changeSession } from './local.js';
 
@@ -20,6 +21,13 @@ const statuses: Record<string, string> = {
 };
 const rail = (lightning: boolean) => lightning ? 'Lightning' : 'On-chain';
 export const title = (swap: Swap) =>
+  'unknownSpend' in swap && swap.unknownSpend ? 'Unrecognized spend' :
+  'providerRefunded' in swap && swap.providerRefunded ? 'Provider refunded' :
+  'deadline' in swap && swap.deadline ? 'Claim window closed' :
+  'publishing' in swap && swap.publishing ? 'Checking broadcast' :
+  'paymentSent' in swap && swap.paymentSent && !swap.action && 'funded' in swap && !swap.funded &&
+    ['PAYING', 'CREATED'].includes(swap.state) ? 'Watching for funding' :
+  'funded' in swap && swap.funded && !swap.action && swap.state === 'PAYING' ? 'Confirming funding' :
   'funded' in swap && !swap.funded && !swap.action && ['PAYING','CREATED'].includes(swap.state)
     ? swap.expiresAt <= Date.now() ? 'Offer expired' : 'Awaiting payment' :
   'funded' in swap && swap.state === 'SETTLED' ? 'Provider claimed' : swap.action === 'confirm' ? 'Awaiting approval' :
@@ -241,6 +249,9 @@ export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Co
             REFUND_BROADCAST: 'Refund broadcast'} as Record<string,string>)[name] ?? statuses[name] : statuses[name]}
         </li>;
       })}</ol>}
+    {!demo && reverse && state === 'PAYING' && !action && <p className="note muted">Lightning may stay pending until the provider funds the contract, Bitcoin confirms it and Roux publishes your claim.</p>}
+    {!demo && swap.txid && transactionUrl(connection.network, swap.txid) && <a className="text-link" rel="noopener noreferrer" target="_blank"
+      href={transactionUrl(connection.network, swap.txid)}>View transaction on mempool.space <ArrowRight size={15}/></a>}
     {action === 'checkFunding' && <p className="error" role="alert">Funding is uncertain. Check the wallet for an existing transaction. Do not send again. Roux will keep looking for the funding output.</p>}
     {action === 'attention' && <p className="error" role="alert">{browser ? 'Check the provider, LND and Esplora. Keep this tab open for recovery.' : 'Check the configured provider, wallet and Bitcoin Core. Keep the server running for recovery.'}</p>}
     {error && <p className="error" role="alert"><CircleAlert size={16} /> {error} Check the wallet and history before retrying.</p>}

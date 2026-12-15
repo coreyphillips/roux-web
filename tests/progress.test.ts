@@ -1,0 +1,91 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { finished, type ExternalEngine, type ExternalSwap } from '../web/external.js';
+import { closeAdvice, fundingDepth, reason, resumeRoute, transactionUrl } from '../web/progress.js';
+import { SwapProgress, transactions } from '../web/SwapProgress.js';
+
+const fundingTxid = 'ab'.repeat(32);
+const claimTxid = 'cd'.repeat(32);
+const original: ExternalSwap = {
+  id: '01'.repeat(32), amountSat: 100_000, feeSat: 500, invoiceSat: 100_500, createdAt: 1,
+  address: 'example', direction: 'reverse', state: 'PAYING', expiresAt: 1000,
+  paymentHash: 'de'.repeat(32), previouslyFunded: true, funded: true, fundingTxid,
+  confirmations: 1, paymentSent: true, providerRefunded: false, unknownSpend: false,
+  canRefund: false, claimCutoff: 1350, refundHeight: 1400, syncIssue: false
+};
+
+function render(swap: ExternalSwap, age = 0, network = 'mainnet') {
+  const engine = {
+    currentHeight: 1250, heightUpdatedAt: Date.now() - age, config: { network },
+    snapshot: () => ({swaps: [swap]})
+  } as ExternalEngine;
+  return renderToStaticMarkup(createElement(SwapProgress, { engine, swap }));
+}
+
+test('shows current funding depth, keeps a mempool deposit pending and hides stale or missing evidence', () => {
+  const partial = { ...original, fundingHeight: 1250, confirmations: 2 };
+  assert.equal(fundingDepth(original, 1250), 0);
+  assert.match(render(original), /0 \/ 1/);
+  assert.match(render(original), /holds the Lightning payment/);
+  assert.match(render(partial), /1 \/ 2/);
+  assert.equal(fundingDepth(partial, 1251), 2);
+  assert.equal(fundingDepth({...partial, fundingHeight: undefined}, 1251), 0);
+  assert.equal(fundingDepth(partial, 1249), undefined);
+  assert.equal(fundingDepth({...partial, syncIssue: true}, 1250), undefined);
+  assert.equal(fundingDepth({...partial, funded: false}, 1250), undefined);
+  assert.doesNotMatch(render(partial, 121000), /1 \/ 2/);
+  assert.match(render(partial, 121000), /unavailable/i);
+  assert.match(render({...original, funded: false}), /disappeared/);
+});
+
+test('distinguishes a signed transaction, a broadcast claim and a confirmed payout', () => {
+  const signed = { ...original, state: 'CLAIM_BROADCAST', publishing: true, fundingHeight: 1248 };
+  const sent = { ...signed, publishing: false, claimTxid };
+  const paid = { ...sent, state: 'CLAIMED', claimHeight: 1250 };
+  assert.match(render(signed), /no receipt/);
+  assert.deepEqual(transactions(signed), [['Funding', fundingTxid]]);
+  assert.match(render(sent), /can settle Lightning/);
+  assert.match(render(sent), /keep open until confirmed/i);
+  assert.match(render(sent), /rel="noopener noreferrer"/);
+  assert.ok(render(sent).includes('https://mempool.space/tx/' + claimTxid));
+  assert.doesNotMatch(render(sent), /Safe to close/);
+  assert.match(render(paid), /Claim confirmed/);
+  assert.match(render(paid), /Safe to close/);
+  assert.doesNotMatch(render(paid), /Check now/);
+  assert.ok(!closeAdvice(paid, true).safe);
+  assert.ok(!closeAdvice({...paid, unknownSpend: true}, false).safe);
+  assert.match(reason({...original, deadline: true})!, /window has closed/);
+  assert.match(reason({...original, providerRefunded: true})!, /reclaimed/);
+});
+
+test('receiving wallets must verify receipt and manual refunds stay distinct from successful swaps', () => {
+  const sub = { ...original, direction: 'submarine' as const, state: 'FUNDED', fundingHeight: 1249 };
+  assert.match(render(sub), /without this tab/);
+  assert.match(render({...sub, canRefund: true}), /paid or pending/);
+  assert.match(render({...sub, state: 'SETTLED', claimTxid}), /confirm receipt/);
+  const refund = { ...sub, state: 'REFUND_BROADCAST', refundTxid: claimTxid };
+  assert.deepEqual(transactions(refund), [['Funding', fundingTxid], ['Refund', claimTxid]]);
+  assert.ok(!closeAdvice(refund, false).safe);
+  assert.match(render({...refund, state: 'REFUNDED'}), /Safe to close/);
+  assert.match(render({...sub, state: 'CANCELLED', unknownSpend: true}), /Check both wallets/);
+});
+
+test('only valid transaction IDs on public networks have explorer links', () => {
+  for (const network of ['testnet', 'signet']) {
+    assert.equal(transactionUrl(network, fundingTxid), 'https://mempool.space/' + network + '/tx/' + fundingTxid);
+  }
+  assert.doesNotMatch(render(original, 0, 'regtest'), /mempool.space/);
+  assert.equal(transactionUrl('example', fundingTxid), undefined);
+  for (const invalid of ['ab', fundingTxid + '?token', 'x'.repeat(64), 'https://example.invalid']) {
+    assert.equal(transactionUrl('mainnet', invalid), undefined);
+  }
+});
+
+test('reopening selects only a single unfinished swap and falls back to History for multiple or none', () => {
+  const done = { ...original, state: 'CLAIMED', id: '02'.repeat(32) };
+  assert.equal(resumeRoute([done, original], finished), 'swap/' + original.id);
+  assert.equal(resumeRoute([done], finished), 'history');
+  assert.equal(resumeRoute([original, {...original, id: '03'.repeat(32)}], finished), 'history');
+});

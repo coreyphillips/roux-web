@@ -19,7 +19,21 @@ Open [Swap](https://coreyphillips.github.io/roux-web/#swap). The browser app def
 
 Select **Review swap** to get live fees. The app validates the address and invoice locally. **Create swap** sends the receiving invoice to the provider for on-chain to Lightning swaps. No wallet password, seed or node credentials are required. Use a new recovery passphrase, save the encrypted backup before paying, and keep the passphrase separately. Download an updated backup for each new swap. The QR is generated locally.
 
-**Keep the tab open, awake and unlocked.** A suspended or closed browser cannot claim funds. Return to [History](https://coreyphillips.github.io/roux-web/#history) to resume promptly after a reload. If browser storage was lost, restore the latest backup and enter its passphrase in an empty profile. Stop any previous session. Backups are specific to a network and provider key. Save your provider pairing URI and network with the backup. If you used custom settings, reselect them under **Advanced** before unlocking. A stale backup can miss transactions. Check your wallet before sending any payment.
+### Following a payment
+
+After paying once, choose **I sent the payment**. Roux remembers this in the encrypted vault and hides the payment instructions. This reminder does not prove payment. An older backup can predate it. Check the sending wallet before using any invoice or deposit address.
+
+**Keep the tab open, awake and unlocked until the swap says it is safe to close.** The progress view shows the Bitcoin block height, funding confirmations and the reason for the current wait. **Check now** refreshes the chain without initiating a second payment. Selecting a transaction link shares its ID and your IP address with mempool.space. Transaction IDs are also available under **Swap details**.
+
+* **Lightning to on-chain**. Lightning can stay pending while the provider holds the payment. Roux waits for one funding confirmation before revealing the payment secret in the Bitcoin claim. A provider monitoring the mempool can settle Lightning as soon as it verifies the claim. A provider that checks once per block can take longer. Check your sending wallet for the final Lightning result.
+* **After a claim or refund is broadcast**, Bitcoin can confirm it with the browser closed. Leave Roux running until confirmation so it can retry a dropped transaction or increase the fee.
+* **On-chain to Lightning**. The provider can pay an invoice after the required funding depth without the browser. The browser still monitors the outcome. Return if you need to request a refund.
+
+### Resuming a swap
+
+A closed or suspended tab cannot publish a claim or manage fees. Reopen the same site in the same browser profile and select **Unlock and resume saved swaps** or [History](https://coreyphillips.github.io/roux-web/#history) promptly. Unlocking checks all pending swaps and resumes monitoring. Returning to the tab or reconnecting to the internet triggers a fresh check. The site does not store your passphrase. No background service is required.
+
+If browser storage was lost, restore the latest backup and enter its passphrase in an empty profile. Stop any previous session. Backups are specific to a network and provider key. Save your provider pairing URI and network with the backup. If you used custom settings, reselect them under **Advanced** before unlocking. A stale backup can miss transactions. Check your wallet before sending any payment.
 
 **Check your own receiving wallet for Lightning settlement.** A provider claim proves knowledge of the invoice secret. Roux cannot see pending payments or the receiving wallet's balance. Use a fresh invoice only for this swap and keep its preimage private. If payment fails, wait for the displayed refund height, confirm in your wallet that the invoice is unpaid with nothing pending, then request a refund in the swap details. Refunds are manual and deduct a miner fee. Small or split deposits may be unrecoverable.
 

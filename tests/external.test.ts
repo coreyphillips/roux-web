@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { test, type TestContext } from 'node:test';
+import { decodeRawTransaction, Network } from 'beignet';
 import { crypto, invoice, message, swaps } from 'beignet/lightning';
 import * as sdk from 'roux/browser';
 import { mainnetProvider } from '../shared.js';
@@ -23,6 +25,21 @@ function bolt11(changes: Partial<Parameters<typeof invoice.encode>[0]> = {}) {
   });
 }
 
+function transaction(raw: string) {
+  const parsed = decodeRawTransaction(raw, Network.bitcoin);
+  assert.ok(parsed.isOk());
+  return { raw, txid: parsed.value.txid, block: 0 };
+}
+
+function fundingTransaction(address: string, value: number) {
+  const script = sdk.toOutputScript(address, 'mainnet');
+  const amount = Buffer.alloc(8);
+  amount.writeBigUInt64LE(BigInt(value));
+  const raw = '0200000001' + 'ab'.repeat(32) + '0000000000ffffffff01' +
+    amount.toString('hex') + '22' + script.toString('hex') + '00000000';
+  return { address, value, ...transaction(raw) };
+}
+
 // Exercise the actual browser engine, encrypted vault, and SDK verification.
 // Only the provider transport, storage medium, and Esplora responses are local doubles.
 function fixture(t: TestContext) {
@@ -33,12 +50,44 @@ function fixture(t: TestContext) {
     setItem: (key: string, value: string) => saved.set(key, value)
   } });
   const unexpected: string[] = [];
+  const network = {
+    tip: height, heightReads: 0, dials: 0, disconnected: false, unavailable: false,
+    deposit: undefined as ReturnType<typeof fundingTransaction> | undefined,
+    claim: undefined as ReturnType<typeof transaction> | undefined, loseReply: false, broadcasts: 0
+  };
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (network.loseReply && init.method === 'POST' && url === config.chainUrl + '/tx') {
+      network.broadcasts++;
+      network.claim = transaction(String(init.body));
+      throw new Error('Lost response');
+    }
     if (init.method === 'GET' && url.startsWith(config.chainUrl + '/')) {
       const path = url.slice(config.chainUrl.length);
       if (path === '/block-height/0') return new Response('000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f');
-      if (path === '/blocks/tip/height') return new Response(String(height));
+      if (path === '/blocks/tip/height') {
+        network.heightReads++;
+        if (network.unavailable) throw new Error('Private chain error');
+        return new Response(String(network.tip));
+      }
       if (path === '/fee-estimates') return Response.json({ 2: 2 });
+      if (path === '/tx/' + 'ff'.repeat(32) + '/hex') return new Response(null, { status: 404 });
+      if (path === '/tx/' + 'ee'.repeat(32) + '/hex') return new Response(null, { status: 503 });
+      const deposit = network.deposit;
+      if (deposit && path === '/address/' + deposit.address + '/utxo') {
+        return Response.json([{ txid: deposit.txid, value: deposit.value, vout: 0 }]);
+      }
+      if (deposit && path === '/tx/' + deposit.txid + '/outspend/0') {
+        return Response.json(network.claim ? { spent: true, txid: network.claim.txid } : { spent: false });
+      }
+      for (const tx of [deposit, network.claim]) {
+        if (!tx) continue;
+        const { txid, raw, block } = tx;
+        const hash = 'cb'.repeat(32);
+        if (path === '/tx/' + txid + '/hex') return new Response(raw);
+        if (path === '/tx/' + txid + '/status') return Response.json(block
+          ? { confirmed: true, block_height: block, block_hash: hash } : { confirmed: false });
+        if (path === '/block-height/' + block) return new Response(hash);
+      }
       if (/^\/address\/bc1q[0-9a-z]+\/(utxo|txs)$/.test(path)) return Response.json([]);
     }
     unexpected.push(url);
@@ -48,8 +97,8 @@ function fixture(t: TestContext) {
   class Peer extends sdk.BrowserPeerLink {
     connected = false;
     callbacks = new Set<(frame: sdk.ICustomMessage) => void>();
-    override async connectNode() { this.connected = true; }
-    override isPeerConnected() { return this.connected; }
+    override async connectNode() { network.dials++; network.disconnected = false; this.connected = true; }
+    override isPeerConnected() { return this.connected && !network.disconnected; }
     override onCustomMessage(cb: (frame: sdk.ICustomMessage) => void) {
       this.callbacks.add(cb);
       return () => { this.callbacks.delete(cb); };
@@ -88,6 +137,7 @@ function fixture(t: TestContext) {
       if (subtype === wire.SWAP_CREATE) {
         const { requestId, paymentHash, onchainAmountSat, claimPubkey } = swaps.decodeSwapCreate(data);
         const contract = swaps.buildSwapHtlc({ paymentHash, refundHeight, claimPublicKey: claimPubkey, refundPublicKey: key });
+        offered.deposit = contract.address;
         const invoiceAmountMsat = (onchainAmountSat + fee) * 1000n;
         offered.invoice = bolt11({ timestamp, paymentHash, amountMsat: invoiceAmountMsat, minFinalCltvExpiry: 194 });
         return reply(wire.SWAP_CREATE_ACK, swaps.encodeSwapCreateAck({
@@ -122,8 +172,163 @@ function fixture(t: TestContext) {
     }
     assert.deepEqual(unexpected, []);
   });
-  return { start, saved, offered };
+  return { start, saved, offered, network };
 }
+
+function browserEvents(t: TestContext) {
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  for (const [key, value] of Object.entries({ window, document })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  return { window, document };
+}
+
+test('wake events join a single recovery check and stop on lock', needsLocks, async t => {
+  const { start, network } = fixture(t);
+  const { window, document } = browserEvents(t);
+  const engine = start();
+  await assert.rejects(engine.refresh(), /Unlock/);
+  await engine.unlock({ ...access, vault: 'create' });
+  assert.equal(engine.currentHeight, height);
+  assert.ok(engine.heightUpdatedAt);
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(engine.refreshing, false);
+  for (const [target, name] of [
+    [window, 'online'], [window, 'pageshow'], [document, 'visibilitychange']
+  ] as const) {
+    const { heightReads, dials } = network;
+    network.tip++;
+    network.disconnected = true;
+    document.visibilityState = 'visible';
+    target.dispatchEvent(new Event(name));
+    assert.equal(engine.refreshing, true);
+    window.dispatchEvent(new Event('online'));
+    const check = engine.refresh();
+    assert.equal(engine.refresh(), check);
+    await check;
+    assert.equal(engine.refreshing, false);
+    assert.equal(engine.currentHeight, network.tip);
+    assert.equal(network.dials, dials + 1);
+    assert.equal(network.heightReads, heightReads + 1);
+  }
+  await engine.close();
+  for (const name of ['beforeunload', 'online', 'pageshow']) assert.equal(getEventListeners(window, name).length, 0);
+  assert.equal(getEventListeners(document, 'visibilitychange').length, 0);
+  await assert.rejects(engine.refresh(), /Unlock/);
+});
+
+test('reopening during a failed chain check recovers an existing deposit on reconnect', needsLocks, async t => {
+  const { start, network, offered } = fixture(t);
+  const { window } = browserEvents(t);
+  const engine = start();
+  const review = await engine.review({ direction: 'submarine', invoice: bolt11(), address });
+  await engine.unlock({ ...access, vault: 'create' });
+  const id = await engine.create(review);
+  engine.backup();
+  await engine.payment(id);
+  network.deposit = fundingTransaction(offered.deposit, review.amountSat);
+  await engine.refresh();
+  const pending = engine.snapshot().swaps[0];
+  assert.equal(pending.state, 'FUNDING');
+  assert.equal(pending.fundingTxid, network.deposit.txid);
+  assert.equal(pending.fundingHeight, undefined);
+  await engine.close();
+
+  network.unavailable = true;
+  const reopened = start();
+  await reopened.unlock({ ...access, vault: 'open' });
+  assert.ok(reopened.unlocked);
+  assert.equal(reopened.currentHeight, undefined);
+  assert.ok(reopened.syncIssue);
+  assert.ok(reopened.snapshot().swaps[0].syncIssue);
+  await assert.rejects(reopened.refresh(), /^Error: Could not verify all swaps\. Roux will retry\. Do not pay again\.$/);
+
+  network.unavailable = false;
+  network.deposit.block = ++network.tip;
+  window.dispatchEvent(new Event('online'));
+  assert.ok(reopened.refreshing);
+  await reopened.refresh();
+  const funded = reopened.snapshot().swaps[0];
+  assert.equal(funded.id, id);
+  assert.equal(funded.state, 'FUNDED');
+  assert.equal(funded.fundingHeight, network.tip);
+  assert.equal(funded.claimTxid, undefined);
+  assert.equal(funded.refundTxid, undefined);
+  assert.equal(funded.syncIssue, false);
+  assert.equal(reopened.syncIssue, false);
+  reopened.backup();
+  await assert.rejects(reopened.payment(id), /no longer available/);
+  assert.equal(offered.creates, 1);
+});
+
+test('reverse recovery waits for confirmation and checks the chain after losing a broadcast reply', needsLocks, async t => {
+  const { start, network, offered } = fixture(t);
+  const { window } = browserEvents(t);
+  const engine = start();
+  const review = await engine.review({ direction: 'reverse', amountSat: 100_000, address });
+  await engine.unlock({ ...access, vault: 'create' });
+  const id = await engine.create(review);
+  engine.backup();
+  await engine.payment(id);
+  engine.markPaymentSent(id);
+  network.deposit = fundingTransaction(offered.deposit, review.amountSat);
+  await engine.refresh();
+  const pending = engine.snapshot().swaps[0];
+  assert.equal(pending.fundingTxid, network.deposit.txid);
+  assert.equal(pending.fundingHeight, undefined);
+  assert.equal(pending.claimTxid, undefined);
+  assert.equal(network.broadcasts, 0);
+
+  network.loseReply = true;
+  network.deposit.block = ++network.tip;
+  window.dispatchEvent(new Event('online'));
+  window.dispatchEvent(new Event('pageshow'));
+  await engine.refresh();
+  assert.equal(network.broadcasts, 1);
+  assert.ok(network.claim);
+  const publishing = engine.snapshot().swaps[0];
+  assert.equal(publishing.fundingHeight, network.deposit.block);
+  assert.ok(publishing.publishing);
+  assert.equal(publishing.claimTxid, undefined);
+  assert.equal(publishing.txid, network.deposit.txid);
+  await engine.close();
+
+  network.loseReply = false;
+  const reopened = start();
+  await reopened.unlock({ ...access, vault: 'open' });
+  await reopened.refresh();
+  const observed = reopened.snapshot().swaps[0];
+  assert.equal(observed.state, 'CLAIM_BROADCAST');
+  assert.equal(observed.claimTxid, network.claim.txid);
+  assert.equal(observed.claimHeight, undefined);
+  assert.equal(observed.publishing, false);
+  assert.equal(network.broadcasts, 1);
+
+  const chain = new sdk.EsploraChain(config.chainUrl, config.network);
+  t.after(() => chain.close());
+  assert.equal(await chain.confirmations('ff'.repeat(32)), null);
+  await assert.rejects(chain.confirmations('ee'.repeat(32)), /503/);
+  assert.equal(await chain.confirmations(network.claim.txid), 0);
+  network.claim.block = ++network.tip;
+  assert.equal(await chain.confirmations(network.claim.txid), 1);
+  await reopened.refresh();
+  const claimed = reopened.snapshot().swaps[0];
+  assert.equal(claimed.state, 'CLAIMED');
+  assert.equal(claimed.claimTxid, network.claim.txid);
+  assert.equal(claimed.claimHeight, network.claim.block);
+  assert.equal(claimed.txid, network.claim.txid);
+  assert.equal(claimed.providerRefunded, false);
+  assert.equal(claimed.unknownSpend, false);
+  assert.equal(network.broadcasts, 1);
+  assert.equal(offered.creates, 1);
+});
 
 test('external reviews validate network, invoice amount and lifetime without a wallet or vault', async t => {
   const { start, saved, offered } = fixture(t);
@@ -167,6 +372,7 @@ for (const direction of ['reverse', 'submarine'] as const) {
     assert.ok(backup.startsWith('roux-vault-v1:'));
     assert.ok(!backup.includes(access.passphrase));
     const payment = await engine.payment(id);
+    assert.equal(engine.snapshot().swaps[0].paymentSent, false);
     if (direction === 'reverse') {
       assert.equal(payment.value, offered.invoice);
       assert.equal(payment.uri.toLowerCase(), 'lightning:' + offered.invoice);
@@ -181,15 +387,26 @@ for (const direction of ['reverse', 'submarine'] as const) {
       await assert.rejects(engine.refund(id, false), /unpaid/i);
       await assert.rejects(engine.refund(id, true), /not eligible/i);
     }
+    const state = engine.snapshot().swaps[0].state;
+    engine.markPaymentSent(id);
+    assert.equal(engine.snapshot().swaps[0].state, state);
+    assert.equal(engine.snapshot().swaps[0].paymentSent, true);
+    assert.equal(saved.size, 1);
+    await assert.rejects(engine.payment(id), /Do not pay again/);
     await engine.close();
+    assert.throws(() => engine.markPaymentSent(id), /Unlock/);
     const reopened = start();
     await reopened.unlock({ ...access, vault: 'open' });
     assert.equal(reopened.snapshot().swaps[0].id, id);
+    assert.equal(reopened.snapshot().swaps[0].paymentSent, true);
+    reopened.backup();
+    await assert.rejects(reopened.payment(id), /Do not pay again/);
     await reopened.close();
     saved.clear();
     const restored = start();
     await restored.unlock({ ...access, vault: 'restore', backup });
     assert.equal(restored.snapshot().swaps[0].id, id);
+    assert.equal(restored.snapshot().swaps[0].paymentSent, false);
     assert.equal(restored.snapshot().swaps[0].address, address);
     await assert.rejects(restored.payment(id), /backup/i);
     restored.backup();

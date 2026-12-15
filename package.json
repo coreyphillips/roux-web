@@ -25,7 +25,7 @@
     "build:pages": "npm run check && vite build web --mode pages --base /roux-web/ --outDir ../dist/pages --emptyOutDir"
   },
   "dependencies": {
-    "roux": "git+https://github.com/coreyphillips/roux.git#cc6efcfa2cc58fcd8cf6f6e6ac2c64ab1d91a297",
+    "roux": "git+https://github.com/coreyphillips/roux.git#cfc6ffbeb321a487a317563b069ff91705c8df2e",
     "ws": "^8.18.3"
   },
   "devDependencies": {

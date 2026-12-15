@@ -8,6 +8,7 @@ type Swaps = InstanceType<SDK['SwapClient']>;
 type Peer = InstanceType<SDK['BrowserPeerLink']>;
 type Vault = import('roux/browser').BrowserVault;
 type Chain = InstanceType<SDK['EsploraChain']>;
+type ActiveSwap = import('roux/browser').ReverseSwap | import('roux/browser').SubmarineSwap;
 type RecordView = IReverseSwapRecord | ISubmarineSwapRecord;
 export type ExternalConfig = { network: RouxNetwork; chainUrl: string; provider: string };
 export const defaults: ExternalConfig = {
@@ -24,9 +25,13 @@ export type ExternalSwap = Swap & {
   address: string; funded: boolean; canRefund: boolean; claimFeeSat?: number; claimCapSat?: number;
   previouslyFunded: boolean; shortSat?: number; deadline?: boolean; publishing?: boolean;
   claimCutoff?: number; paymentHash: string; refundCapSat?: number;
+  fundingTxid?: string; fundingHeight?: number; claimTxid?: string; claimHeight?: number;
+  refundTxid?: string; refundConfirmationHeight?: number;
+  providerRefunded: boolean; unknownSpend: boolean; syncIssue: boolean; paymentSent: boolean;
 };
 export type Payment = { value: string; uri: string };
 export type ExternalEngine = ReturnType<typeof createExternalEngine>;
+const paymentSentKey = 'roux-web:payment-sent';
 
 export function validateConfig(config: ExternalConfig) {
   validateBrowserSettings({ ...config, mode: 'quotes' });
@@ -91,10 +96,14 @@ export function createExternalEngine(
   let retry: ReturnType<typeof setTimeout> | undefined;
   let restoring: Promise<void> | undefined;
   let dial: Promise<void> | undefined;
-  let tip = 0;
+  let tip: number | undefined;
+  let heightUpdatedAt: number | undefined;
+  let heightRead: Promise<void> | undefined;
+  let recoveryFailed = false;
   const backedUp = new Set<string>();
+  const sent = new Set<string>();
   const errors = new Set<string>();
-  const tickFailures = new Map<string, number>();
+  const watching = new Set<ActiveSwap>();
 
   async function checked<T>(job: () => Promise<T>, fallback: string): Promise<T> {
     if (closing || busy) throw new PublicError('Wait for the current operation to finish.');
@@ -122,6 +131,7 @@ export function createExternalEngine(
   async function reconnect() {
     if (closing) throw new PublicError('Session closed.');
     const lib = await init();
+    if (closing) throw new PublicError('Session closed.');
     if (link?.isPeerConnected(pubkey)) return;
     const transport = link ??= new lib.BrowserPeerLink({ network, privateKey: peerKey });
     dial ??= transport.connectNode(lib.parseNodeUri(provider)).then(() => undefined)
@@ -189,32 +199,49 @@ export function createExternalEngine(
     const sub = 'invoiceSource' in r;
     const id = r.swapIdHex;
     const dest = sub ? r.refundDestinationScriptHex : r.destinationScriptHex;
-    const attempt = sub ? r.refund?.attempts.at(-1) : r.claim?.attempts.at(-1);
+    const spend = sub ? r.refund : r.claim;
+    const attempt = spend?.attempts.at(-1);
+    // The final spend may be an earlier attempt than the latest fee bump.
+    // A transaction signed and saved before a failed broadcast is still private.
+    const observed = r.resolution?.txidHex ?? spend?.confirmedTxidHex ??
+      spend?.attempts.filter(a => a.broadcastAt !== undefined).at(-1)?.txidHex;
+    const kind = r.resolution?.kind ?? (sub ? 'refund' : 'claim');
+    const claimTxid = kind === 'claim' ? observed : undefined;
+    const refundTxid = kind === 'refund' ? observed : undefined;
+    const claimFee = !sub && claimTxid ? spend?.attempts.find(a => a.txidHex === claimTxid)?.feeSat : undefined;
     const short = sub && !r.funding ? r.shortDeposit : undefined;
+    const funding = r.funding ?? short;
     const previouslyFunded = !!(sub ? r.externalDepositSeen : r.payment?.fundingSeen);
     const done = finished(r);
     const publishing = !done && (r.state === 'CLAIM_BROADCAST' || r.state === 'REFUND_BROADCAST') &&
       (!attempt?.broadcastAt || !!r.lastError);
-    const syncError = !done && (tickFailures.get(id) ?? 0) > Date.now() - 60000;
+    const syncIssue = !done && (errors.has(id) || recoveryFailed || tip === undefined ||
+      (funding?.confirmedHeight ?? 0) > tip);
+    const knownHeight = (height?: number) => height && tip && height <= tip ? height : undefined;
     const expiry = sub ? Math.min(r.providerExpiresAt, r.invoiceExpiresAt - (r.minInvoiceExpirySeconds ?? 0)) : r.invoiceExpiresAt;
     return {
       id, createdAt: r.createdAt, refundHeight: r.refundHeight, state: r.state,
       address: sdk!.destinationAddress(dest, network), direction: sub ? 'submarine' : 'reverse',
       funded: !!r.funding, previouslyFunded, publishing, paymentHash: r.paymentHashHex,
+      paymentSent: sent.has(id),
       claimCutoff: sub ? undefined : r.refundHeight - swaps!.policy.claimSafetyBlocks,
       refundCapSat: sub ? safe(swaps!.policy.maxRefundFeeSat) : undefined,
       deadline: !done && !sub && !!r.claimDeadlinePassedAt,
       shortSat: short ? safe(BigInt(short.valueSat)) : undefined,
-      txid: r.resolution?.txidHex ?? (attempt?.broadcastAt ? attempt.txidHex : undefined) ?? r.funding?.txidHex ?? short?.txidHex,
+      txid: observed ?? funding?.txidHex,
+      fundingTxid: funding?.txidHex, fundingHeight: knownHeight(funding?.confirmedHeight),
+      claimTxid, claimHeight: !sub && claimTxid ? knownHeight(r.claim?.confirmedHeight) : undefined,
+      refundTxid, refundConfirmationHeight: sub && refundTxid ? knownHeight(r.refund?.confirmedHeight) : undefined,
+      providerRefunded: !sub && r.resolution?.kind === 'refund', unknownSpend: r.resolution?.kind === 'other', syncIssue,
       expiresAt: 1000 * expiry,
       amountSat: safe(BigInt(r.onchainAmountSat)), feeSat: safe(BigInt(r.totalFeeSat)),
       invoiceSat: safe(BigInt(r.invoiceAmountMsat) / 1000n),
       confirmations: sub ? r.providerFundingConfirmations : swaps!.policy.minFundingConfirmations,
-      claimFeeSat: !sub && attempt?.broadcastAt ? safe(BigInt(attempt.feeSat)) : undefined,
+      claimFeeSat: claimFee !== undefined ? safe(BigInt(claimFee)) : undefined,
       claimCapSat: sub ? undefined : safe(swaps!.policy.maxClaimFeeSat),
-      canRefund: sub && tip >= r.refundHeight && ((!!r.funding && ['FUNDING','FUNDED'].includes(r.state)) ||
+      canRefund: sub && !syncIssue && tip !== undefined && tip >= r.refundHeight && ((!!r.funding && ['FUNDING','FUNDED'].includes(r.state)) ||
         (!!short && r.state === 'CREATED')),
-      action: !done && (errors.has(id) || !!short || !!r.lastError || syncError || (!sub && r.claimDeadlinePassedAt) ||
+      action: !done && (syncIssue || !!short || !!r.lastError || (!sub && r.claimDeadlinePassedAt) ||
         (!r.funding && previouslyFunded)) ? 'attention' : undefined
     };
   }
@@ -230,19 +257,93 @@ export function createExternalEngine(
     };
   }
 
-  async function sampleHeight() {
-    try { tip = await chain!.currentHeight(); }
-    catch { tip = 0; }
+  function sampleHeight() {
+    return heightRead ??= chain!.currentHeight().then(height => {
+      if (height < 1 || !Number.isSafeInteger(height)) throw new Error();
+      tip = height;
+      heightUpdatedAt = Date.now();
+    }).catch(() => { tip = undefined; }).finally(() => {
+      heightRead = undefined;
+      if (!closing) notify();
+    });
+  }
+
+  function retryRecovery() {
+    if (closing || !swaps || retry) return;
+    retry = setTimeout(wake, swaps.policy.chainPollMs);
+  }
+
+  function changed() {
+    if (closing) return;
+    notify();
+    if (!restoring) void sampleHeight();
+  }
+
+  function failed(id: string) {
+    errors.add(id);
+    retryRecovery();
     if (!closing) notify();
   }
 
-  async function resume() {
-    if (!swaps || closing) return;
-    const reports = await Promise.all([swaps.reverse.resume({ run: true }), swaps.submarine.resume({ run: true })]);
+  // Each SDK swap owns one long-running watch. Rechecking a session must
+  // neither restart that loop nor attach another listener to its promise.
+  function watch(swap: ActiveSwap) {
+    if (closing || finished(swap) || watching.has(swap)) return;
+    watching.add(swap);
+    const task = 'checkExternalFunding' in swap ? swap.run({ fund: false }) : swap.run();
+    void task.then(() => {
+      watching.delete(swap);
+      errors.delete(swap.swapIdHex);
+    }, () => {
+      watching.delete(swap);
+      failed(swap.swapIdHex);
+    });
+  }
+
+  // resume() checks stored secrets and runs one chain pass, including for
+  // swaps whose funding was already seen. It never initiates payment here.
+  async function reconcile(client: Swaps) {
+    clearTimeout(retry);
+    retry = undefined;
+    void reconnect().catch(() => {}); // Chain recovery also works without a peer.
+    const [reverse, submarine] = await Promise.allSettled([
+      client.reverse.resume(), client.submarine.resume(), sampleHeight()
+    ]);
+    if (closing) return;
+    recoveryFailed = reverse.status === 'rejected' || submarine.status === 'rejected';
     errors.clear();
-    for (const report of reports) for (const item of report.errors) errors.add(item.swapIdHex);
-    if (errors.size && !closing) retry = setTimeout(() => { restoring = resume(); }, swaps.policy.chainPollMs);
-    if (!closing) notify();
+    for (const report of [reverse, submarine]) {
+      if (report.status !== 'fulfilled') continue;
+      for (const item of report.value.errors) errors.add(item.swapIdHex);
+      for (const swap of report.value.resumed) watch(swap);
+    }
+  }
+
+  function refresh(): Promise<void> {
+    if (closing || !swaps) return Promise.reject(new PublicError('Unlock recovery to check swap progress.'));
+    if (restoring) return restoring;
+    const client = swaps;
+    restoring = Promise.resolve().then(() => reconcile(client)).catch(() => {
+      recoveryFailed = true;
+    }).then(() => {
+      if (recoveryFailed || errors.size || tip === undefined) {
+        retryRecovery();
+        throw new PublicError('Could not verify all swaps. Roux will retry. Do not pay again.');
+      }
+    }).finally(() => {
+      restoring = undefined;
+      if (!closing) notify();
+    });
+    notify();
+    return restoring;
+  }
+
+  function wake() {
+    if (!closing) void refresh().catch(() => {});
+  }
+
+  function visible() {
+    if (document.visibilityState === 'visible') wake();
   }
 
   function warn(event: BeforeUnloadEvent) {
@@ -268,26 +369,33 @@ export function createExternalEngine(
         : await lib.BrowserVault.openExternal(target);
       try {
         vault = opened;
+        const marked = JSON.parse(opened.loadWalletData(paymentSentKey) ?? '[]');
+        if (!Array.isArray(marked) || !marked.every(id => typeof id === 'string')) throw new Error();
+        for (const id of marked) sent.add(id);
         peerKey = opened.peerKey();
         link = new lib.BrowserPeerLink({ network, privateKey: peerKey });
         swaps = new lib.SwapClient({
           network, link, storage: opened, chain,
           log(action, data) {
             // Never forward raw peer, wallet or chain errors to the UI.
-            if (action === 'swap_tick_failed' && typeof data.swapId === 'string') {
-              tickFailures.set(data.swapId, Date.now());
-              if (!closing) notify();
-            }
+            if (action === 'swap_tick_failed' && typeof data.swapId === 'string') failed(data.swapId);
           }
         });
-        swaps.reverse.onChange(notify);
-        swaps.submarine.onChange(notify);
-        if (typeof window !== 'undefined') window.addEventListener('beforeunload', warn);
-        const dialProvider = () => void reconnect().catch(() => {});
-        dialProvider();
-        void sampleHeight();
-        reconnectTimer = setInterval(() => { dialProvider(); void sampleHeight(); }, 60_000);
-        await (restoring = resume());
+        swaps.reverse.onChange(changed);
+        swaps.submarine.onChange(changed);
+        if (typeof window !== 'undefined') {
+          window.addEventListener('beforeunload', warn);
+          window.addEventListener('online', wake);
+          window.addEventListener('pageshow', wake);
+        }
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visible);
+        reconnectTimer = setInterval(() => {
+          if (closing || restoring) return;
+          void reconnect().catch(() => {});
+          void sampleHeight();
+        }, 60_000);
+        // A temporarily unavailable chain must not lock out a recovered swap.
+        await refresh().catch(error => { if (recoveryFailed) throw error; });
       } catch (error) {
         await dispose();
         throw error;
@@ -304,16 +412,15 @@ export function createExternalEngine(
       const script = sdk.toOutputScript(reviewed.address, network);
       const terms = { amountSat: reviewed.amountSat, maxTotalFeeSat: reviewed.feeSat };
       await reconnect();
-      const failed = (id: string) => { errors.add(id); if (!closing) notify(); };
       if (reviewed.direction === 'reverse') {
         const swap = await swaps.reverse.create(pubkey, { ...terms, destinationScript: script, externalPayment: true });
-        void swap.run().catch(() => failed(swap.swapIdHex));
+        watch(swap);
         return swap.swapIdHex;
       }
       const swap = await swaps.submarine.create(pubkey, {
         ...terms, refundDestinationScript: script, externalInvoice: true, invoice: reviewed.invoice
       });
-      void swap.run({ fund: false }).catch(() => failed(swap.swapIdHex));
+      watch(swap);
       return swap.swapIdHex;
     }, 'Could not verify or save the contract. Check history before getting a new quote. Use a fresh invoice for each swap.');
   }
@@ -326,8 +433,20 @@ export function createExternalEngine(
     return data;
   }
 
+  // This is a user reminder only. It never changes SDK state or proves payment.
+  function markPaymentSent(id: string) {
+    if (closing || !vault || !swaps || (!swaps.reverse.get(id) && !swaps.submarine.get(id))) {
+      throw new PublicError('Unlock the swap to mark your payment as sent.');
+    }
+    sent.add(id);
+    try { vault.saveWalletData(paymentSentKey, JSON.stringify([...sent])); }
+    catch { throw new PublicError('Could not save the payment reminder. Check your wallet and do not pay again.'); }
+    finally { notify(); }
+  }
+
   async function payment(id: string): Promise<Payment> {
     return checked(async () => {
+      if (sent.has(id)) throw new PublicError('You marked this payment as sent. Do not pay again.');
       if (!backedUp.has(id)) throw new PublicError('Save a recovery backup before paying.');
       const rev = swaps?.reverse.get(id);
       const sub = swaps?.submarine.get(id);
@@ -337,15 +456,16 @@ export function createExternalEngine(
       // instructions, even if the background loop is already running.
       if (sub) {
         await sub.tick();
+        if (sub.record().state !== 'CREATED') throw stop;
         await sub.checkExternalFunding();
         const r = sub.record();
-        if (r.state !== 'CREATED' || r.externalDepositSeen || r.shortDeposit || r.funding || Date.now() >= view(r).expiresAt) throw stop;
+        if (sent.has(id) || r.state !== 'CREATED' || r.externalDepositSeen || r.shortDeposit || r.funding || Date.now() >= view(r).expiresAt) throw stop;
         return { value: r.htlcAddress, uri: bitcoinUri(r.htlcAddress, safe(BigInt(r.onchainAmountSat))) };
       }
       await rev!.tick();
       const height = await chain.currentHeight();
       const r = rev!.record();
-      if (!r.payment?.external || r.payment.fundingSeen || r.funding || r.state !== 'PAYING' || Date.now() >= r.invoiceExpiresAt * 1000 ||
+      if (sent.has(id) || !r.payment?.external || r.payment.fundingSeen || r.funding || r.state !== 'PAYING' || Date.now() >= r.invoiceExpiresAt * 1000 ||
           !Number.isSafeInteger(height) || height < 1 ||
           height + swaps.policy.minFundingConfirmations >= r.refundHeight - swaps.policy.claimSafetyBlocks) throw stop;
       return { value: r.bolt11, uri: 'lightning:' + r.bolt11 };
@@ -369,7 +489,12 @@ export function createExternalEngine(
     closing = true;
     clearInterval(reconnectTimer);
     clearTimeout(retry);
-    if (typeof window !== 'undefined') window.removeEventListener('beforeunload', warn);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('online', wake);
+      window.removeEventListener('pageshow', wake);
+    }
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', visible);
     try { await swaps?.stop(); }
     finally {
       try { await link?.close(); }
@@ -379,6 +504,10 @@ export function createExternalEngine(
         await vault?.close();
         vault = undefined;
         swaps = undefined;
+        backedUp.clear();
+        errors.clear();
+        watching.clear();
+        sent.clear();
         proposal = undefined;
       }
     }
@@ -392,10 +521,14 @@ export function createExternalEngine(
   }
 
   const engine = {
-    snapshot, close, reconnect, quote: blocked, prepare: blocked, confirm: blocked,
-    config: Object.freeze({network, provider, chainUrl}), review, unlock, create, backup, payment, refund,
+    snapshot, close, reconnect, refresh, quote: blocked, prepare: blocked, confirm: blocked,
+    config: Object.freeze({network, provider, chainUrl}), review, unlock, create, backup, payment, markPaymentSent, refund,
     get unlocked() { return !!vault && !closing; },
     get working() { return !!busy; },
+    get currentHeight() { return tip; },
+    get heightUpdatedAt() { return heightUpdatedAt; },
+    get refreshing() { return !!restoring; },
+    get syncIssue() { return !!vault && (recoveryFailed || errors.size > 0 || tip === undefined); },
     async hasVault() { return (await load()).BrowserVault.hasExternal(binding); }
   };
   return engine satisfies Engine;

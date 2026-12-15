@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, ArrowRightLeft, Clock3, Download, History, Lock, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowRightLeft, Clock3, Download, History, Lock, Wallet } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PublicError } from '../shared.js';
 import { LocalWalletHelp, Setup } from './BrowserConnections.js';
@@ -10,6 +10,8 @@ import {
   createExternalEngine, defaults, finished, validateConfig,
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Payment, type Review, type Unlock
 } from './external.js';
+import { SwapProgress, transactions } from './SwapProgress.js';
+import { resumeRoute } from './progress.js';
 import './external.css';
 
 type Props = { engine: ExternalEngine };
@@ -76,7 +78,9 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
       if (review && !restore) {
         const id = await engine.create(review);
         location.hash = 'swap/' + id;
-      } else if (!location.hash.startsWith('#swap/')) location.hash = 'history';
+      } else if (!location.hash.startsWith('#swap/')) {
+        location.hash = location.hash === '#resume' || restore ? resumeRoute(engine.snapshot().swaps, finished) : 'history';
+      }
     } catch (err) { fail(message(err)); }
     finally { setBusy(false); }
   }
@@ -124,7 +128,7 @@ function Totals({ data }: { data: Review | ExternalSwap }) {
     </div>
     <dl className="facts">
       <dt>Provider fee included</dt><dd>{sats(data.feeSat)}</dd>
-      <dt>Funding confirmations</dt><dd>{data.confirmations}</dd>
+      {!('funded' in data && data.funded) && <><dt>Required confirmations</dt><dd>{data.confirmations}</dd></>}
       {reverse && fee !== undefined && <>
         <dt>{'estimatedClaimSat' in data ? 'Estimated claim fee' : 'Claim fee'}</dt><dd>{sats(fee)}</dd>
         <dt>{'estimatedClaimSat' in data ? 'Estimated payout' : 'Claim output'}</dt><dd>{sats(data.amountSat - fee)}</dd>
@@ -173,12 +177,15 @@ function Composer({ engine, saved }: Props & { saved: boolean }) {
     </details>}
     <p className="muted note">Keep this tab open until the swap finishes. {review.invoice
       ? 'If payment fails, you can request a refund after the timeout. The provider will receive this invoice.'
-      : 'Your Lightning payment may stay pending while Roux claims your bitcoin.'}</p>
+      : 'Your wallet may show a pending payment until the Bitcoin deposit confirms and Roux broadcasts the claim.'}</p>
     {file ? <><LocalWalletHelp/><button className="secondary" onClick={() => setReview(undefined)}>Edit swap</button></>
       : <Recovery engine={engine} review={review} onBack={() => setReview(undefined)}/>}
   </section>;
 
   return <>
+    {!engine.unlocked && saved && !file && <a className="pending resume-link" href="#resume">
+      <History size={17}/> Unlock and resume saved swaps <ArrowRight size={16}/>
+    </a>}
     <section className="card external-form">
       <div className="row heading"><h1>Swap</h1><span className="pill">{network}</span></div>
       <form autoComplete="off" onSubmit={request} className="browser-connections">
@@ -219,8 +226,8 @@ function Composer({ engine, saved }: Props & { saved: boolean }) {
       <p className="muted note privacy">Quotes use the selected provider{reverse && ' and Esplora'}. <a href="#connections">Advanced settings</a></p>
     </section>
     {pending.length > 0 ? <a className="pending" href="#history"><Clock3 size={17}/>{pending.length} open {pending.length === 1 ? 'swap' : 'swaps'}</a>
-      : !engine.unlocked && !file && <a href="#history" className={saved ? 'pending' : 'text-link'}><History size={16}/>
-        {saved ? 'Unlock and resume swaps' : 'Restore a swap'}</a>}
+      : !engine.unlocked && !saved && !file && <a href="#history" className="text-link"><History size={16}/>
+        Restore a swap</a>}
   </>;
 }
 
@@ -230,7 +237,7 @@ function PaymentRequest({engine, swap}: Props & {swap: ExternalSwap}) {
   const [error, fail] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setTime] = useState(Date.now);
-  const [sent, markSent] = useState(false);
+  const sent = swap.paymentSent;
   const reverse = swap.direction === 'reverse';
   const remaining = Math.max(0, Math.floor((swap.expiresAt - now) / 1000));
   const id = swap.id;
@@ -263,8 +270,17 @@ function PaymentRequest({engine, swap}: Props & {swap: ExternalSwap}) {
     finally { setBusy(false); }
   }
 
-  if (!remaining || sent) return <p role="status" className="mainnet-warning">
-    {sent ? 'Watching for the deposit.' : 'The payment window has closed.'} Do not send again. Keep this tab open to detect funding.
+  function monitor() {
+    setPay(undefined);
+    fail('');
+    try { engine.markPaymentSent(id); }
+    catch (err) { fail(message(err)); }
+    void engine.refresh().catch(() => {});
+  }
+
+  if (sent) return error ? <p className="error" role="alert">{error}</p> : null;
+  if (!remaining) return <p role="status" className="mainnet-warning">
+    The payment window has closed. Do not send again. Keep this tab open to detect funding.
   </p>;
 
   return <>
@@ -281,7 +297,7 @@ function PaymentRequest({engine, swap}: Props & {swap: ExternalSwap}) {
       </div>
       <CopyValue label={reverse ? 'Lightning invoice' : 'Deposit address'} value={pay.value}/>
       {!reverse && <CopyValue label="Bitcoin payment request with amount" value={pay.uri}/>}
-      <button className="primary" onClick={() => { setPay(undefined); markSent(true); }}>I sent the payment</button>
+      <button className="primary" onClick={monitor}>I sent the payment</button>
     </> : <>
       <p className="muted note">Save these encrypted swap keys and your passphrase separately. Keep the network and provider URI with the backup.</p>
       <Backup engine={engine} saved={() => setSaved(true)}/>
@@ -290,7 +306,7 @@ function PaymentRequest({engine, swap}: Props & {swap: ExternalSwap}) {
         <button className="primary" disabled={busy}>{busy ? 'Checking payment window…' :
           reverse ? 'Show Lightning invoice' : 'Show deposit address'}<ArrowRight size={16}/></button>
       </form>}
-      <button className="text-link" onClick={() => markSent(true)}>Monitor a payment already sent</button>
+      <button className="text-link" onClick={monitor}>Monitor a payment already sent</button>
     </>}
     {error && <p className="error" role="alert">{error}</p>}
   </>;
@@ -299,7 +315,6 @@ function PaymentRequest({engine, swap}: Props & {swap: ExternalSwap}) {
 function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
-  const reverse = swap.direction === 'reverse';
   const waiting = !swap.previouslyFunded && !swap.funded && ['PAYING','CREATED'].includes(swap.state);
   async function refund(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -312,18 +327,9 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
   }
   return <section className="card detail">
     <div className="row"><a href="#history" className="back"><ArrowLeft size={16}/> History</a><span className="pill">{engine.config.network}</span></div>
-    <h1 aria-live="polite">{swap.publishing ? 'Waiting to broadcast' : swap.state === 'PAYING' && swap.funded ? 'Confirming deposit' : title(swap)}</h1>
-    {swap.deadline ? <p className="error" role="alert">The safe claim window has closed. Check your Lightning wallet for the outcome. Do not pay again.</p>
-      : swap.publishing ? <p className="error" role="alert">Broadcast is unconfirmed. Roux will keep checking and retrying. Keep the tab open.</p>
-      : swap.shortSat !== undefined && swap.state === 'CREATED' ? <p className="error" role="alert">The deposit of {sats(swap.shortSat)} is below the required amount. Do not top it up. Check for a refund after the timeout.</p>
-      : swap.previouslyFunded && !swap.funded && !finished(swap) ? <p className="error" role="alert">A previously seen deposit is missing. Roux is checking for a replacement. Do not send again.</p>
-      : swap.action === 'attention' ? <p className="error" role="alert">Could not verify this swap. Roux will retry. Check the chain connection and do not send again.</p>
-      : waiting && <PaymentRequest engine={engine} swap={swap}/>}
-    {swap.state === 'SETTLED' && <p role="status">The provider claimed the deposit using the invoice secret. Check your Lightning wallet to confirm receipt.</p>}
-    {swap.state === 'CLAIMED' && <p className="verified"><ShieldCheck size={18}/> Bitcoin claim confirmed</p>}
-    {!finished(swap) && !swap.deadline && <p className="mainnet-warning note">Keep this tab open and unlocked. If interrupted, return to History and resume promptly.
-      {reverse ? ' The claim must be made before the safety cutoff at block ' + swap.claimCutoff!.toLocaleString('en-US') + '.'
-        : ' If the invoice remains unpaid, a refund can be requested at block ' + swap.refundHeight.toLocaleString('en-US') + '.'}</p>}
+    <h1 aria-live="polite">{title(swap)}</h1>
+    {waiting && !swap.action && !swap.deadline && <PaymentRequest engine={engine} swap={swap}/>}
+    <SwapProgress swap={swap} engine={engine}/>
     <Totals data={swap}/>
     {swap.canRefund && <form className="browser-connections setup" onSubmit={refund}>
       <h2>Refund deposit</h2>
@@ -332,15 +338,15 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
       <button className="primary" disabled={busy}>{busy ? 'Checking deposit…' : 'Send refund to my address'}</button>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
-    {swap.txid && <CopyValue label="Bitcoin transaction ID" value={swap.txid}/>}
     <details className="metadata">
       <summary>Swap details</summary>
+      {transactions(swap).map(([label, txid]) => <CopyValue key={label} label={label + ' transaction ID'} value={txid}/>)}
       <CopyValue label="Provider URI" value={engine.config.provider}/>
       <CopyValue label="Swap ID" value={swap.id}/>
       <CopyValue label="Lightning payment hash" value={swap.paymentHash}/>
       <dl className="facts"><dt>Refund height</dt><dd>{swap.refundHeight.toLocaleString('en-US')}</dd></dl>
     </details>
-    {(!waiting || swap.action) && <Backup engine={engine}/>}
+    {(!waiting || swap.paymentSent || swap.action) && <Backup engine={engine}/>}
     {finished(swap) && <a href="#swap" className="primary">New swap <ArrowRight size={17}/></a>}
   </section>;
 }
@@ -414,10 +420,13 @@ export function External({engine, screen, id}: Props & {screen: string; id?: str
   }, [engine, engine.unlocked]);
   const {swaps} = engine.snapshot();
   if (screen === 'connections') return <Settings engine={engine}/>;
-  if (screen === 'history' || id) {
+  if (screen === 'history' || screen === 'resume' || id) {
     if (!engine.unlocked) return <section className="card detail">
       <div className="row"><h1>Swap history</h1><span className="pill">{engine.config.network}</span></div>
-      {openedAsFile() ? <LocalWalletHelp/> : <Recovery engine={engine}/>}
+      {openedAsFile() ? <LocalWalletHelp/> : <>
+        <p className="muted note">If you used a custom network or provider, select it in <a href="#connections">Advanced</a> first.</p>
+        <Recovery engine={engine}/>
+      </>}
       <a className="back" href="#swap"><ArrowLeft size={15}/> Back to swaps</a>
     </section>;
     const found = swaps.find(s => s.id === id);
