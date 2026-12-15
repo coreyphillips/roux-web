@@ -1,5 +1,8 @@
-import { randomBytes } from 'node:crypto';
 import { PublicError, type Engine, type Direction, type Quote, type Swap } from '../shared.js';
+
+function randomHex(length: number) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(length)), b => b.toString(16).padStart(2, '0')).join('');
+}
 
 export function createDemo(notify: () => void, stepMs = 2500): Engine {
   const swaps: Swap[] = [];
@@ -21,7 +24,7 @@ export function createDemo(notify: () => void, stepMs = 2500): Engine {
     const timer = setTimeout(() => {
       timers.delete(timer);
       swap.state = states.shift()!;
-      if (swap.state === 'FUNDED') swap.txid = randomBytes(32).toString('hex');
+      if (swap.state === 'FUNDED') swap.txid = randomHex(32);
       if (states.length) advance(swap, states);
       notify();
     }, stepMs);
@@ -52,7 +55,7 @@ export function createDemo(notify: () => void, stepMs = 2500): Engine {
       const createdAt = Date.now();
       const swap: Swap = {
         direction, amountSat, invoiceSat: q.invoiceSat, feeSat: q.feeSat, confirmations: q.confirmations,
-        id: randomBytes(16).toString('hex'), createdAt, expiresAt: createdAt + 600000,
+        id: randomHex(16), createdAt, expiresAt: createdAt + 600000,
         state: 'CREATED', refundHeight: 840144, action: 'confirm'
       };
       swaps.unshift(swap);

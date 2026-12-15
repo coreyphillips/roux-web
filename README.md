@@ -1,8 +1,46 @@
 # Roux Web
 
-Swap bitcoin between Lightning and your on-chain wallet from a local browser. Roux Web runs [Roux](https://github.com/coreyphillips/roux) on your own machine and connects to a Beignet liquidity provider. It supports LND and Core Lightning.
+Swap bitcoin between Lightning and the chain with [Roux](https://github.com/coreyphillips/roux) and a Beignet provider. [Open Roux Web](https://coreyphillips.github.io/roux-web/) to try the demo or get a live quote. The static app runs in your browser. The original Node.js app supports LND and Core Lightning.
 
-## Try it
+| Deployment | Quotes | Wallet and swaps | Other features |
+| --- | --- | --- | --- |
+| [GitHub Pages](https://coreyphillips.github.io/roux-web/) | Live, including mainnet | Dedicated LND test wallets on regtest, signet or testnet | Offline demo |
+| [Standalone browser build](https://coreyphillips.github.io/roux-web/roux-web.zip) | Live | LND, including explicit mainnet opt-in | Offline demo |
+| [Node.js](#run-with-nodejs) or [Docker](#docker) | Live | LND and Core Lightning with Bitcoin Core | Live inbound liquidity, direct funding and persistent monitoring |
+
+## Get a live quote
+
+Open [Connections](https://coreyphillips.github.io/roux-web/#connections), leave **Live quotes** selected and click **Connect for live quotes**. Enter the on-chain amount in sats, switch direction with the arrows and expand **Provider fee** to see limits and confirmations. No wallet is needed. The initial offline demo uses simulated amounts until you connect.
+
+The static app runs the same swap client as Node via `roux/browser`. It talks directly to a Beignet peer over secure WebSocket or Iroh via WebAssembly. An Iroh URI must include the HTTPS relay hint. The relay sees your IP address and the provider sees your quote requests. The app has no Roux HTTP backend, API keys or proxy. Live services still require internet access and a compatible provider.
+
+## Browser wallet
+
+Use a dedicated test node first. **Never enter a mainnet macaroon on Pages.** GitHub projects under a single host share a browser origin, and [GitHub advises against sensitive transactions on Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). The hosted build limits wallet mode to test networks. Only use disposable test credentials there. For real funds, review the code and use a dedicated origin you control or the Node app.
+
+1. Select **Connect**, then **LND wallet**. Choose the network and paste the Beignet pairing URI. The provider must offer the requested swap direction and have a route to or from your node.
+2. Supply your own LND REST and trusted Esplora API base URLs. Use browser-trusted HTTPS certificates. The APIs must allow the exact web origin via CORS, including GET, POST and OPTIONS, Content-Type and the LND Grpc-Metadata-macaroon header. Origins have no path. Avoid exposing your node publicly or enabling wildcard access. Plain HTTP and WebSocket are limited to loopback on regtest. Browser mixed-content or local network protections may require a local build.
+3. Use a short-lived, narrowly scoped LND macaroon in hex. The adapter uses GetInfo, NewAddress, SendPaymentSync, ListPayments, AddInvoice, LookupInvoice, SendCoins and GetTransactions. It checks the node and network before spending. Only the selected LND endpoint receives the macaroon. The app keeps it in memory until you lock or close the session. Esplora sees chain queries and broadcasts. You trust it for chain membership and confirmation depth.
+4. Create a recovery vault with a unique passphrase. Review the [fees](#swaps-and-fees), then select **Review swap**. Save the encrypted backup and keep the passphrase separately. Confirm only after checking the verified terms. The approval can send a payment or broadcast a funding transaction.
+5. **Keep this tab open, unlocked and awake** until settlement, claim or refund. Browsers may suspend background tabs. A missed claim deadline can cost funds. Use the Node app when you need ongoing background monitoring.
+
+### Browser recovery
+
+The encrypted vault in site storage holds the peer identity, swap secrets and ledger. It uses Web Crypto, Web Locks and local storage, and supports one node, network and provider per browser profile and origin. Download a fresh backup after each change. Clearing site data, private browsing, eviction or losing the passphrase can prevent recovery. Code running on the same origin can access an unlocked session.
+
+After a reload, go to **Connect**, choose **LND wallet** and unlock using the original node, network, provider and passphrase. Check **History** before submitting anything else. If site data was lost, first stop the original session. Select **Restore an encrypted backup** in an empty browser profile and use the latest backup. Never run two copies. A stale backup can omit payments and contracts. Check your node and the chain before retrying. The browser vault and Node ledger use different formats.
+
+### Standalone browser build
+
+Download the [static files](https://coreyphillips.github.io/roux-web/roux-web.zip) and [SHA-256 checksum](https://coreyphillips.github.io/roux-web/roux-web.zip.sha256) or build from a reviewed checkout with `npm ci && npm run build:browser`. Serve only the extracted files or `dist/browser` over HTTPS on a dedicated trusted origin with the correct WebAssembly MIME type. For local use, run this in the extracted directory and open [127.0.0.1:4173](http://127.0.0.1:4173/).
+
+```sh
+python3 -m http.server 4173 --bind 127.0.0.1
+```
+
+This serves static files only. Keep the same trusted origin, including port, to reopen the vault. Never serve other projects from the same origin. Mainnet wallet mode requires explicit spending acknowledgment.
+
+## Run with Node.js
 
 Use Git and Node.js 24.22.1 or later in the 24.x line. The full supported range is in [package.json](package.json).
 
@@ -77,13 +115,18 @@ Append `--quotes` for live quotes. The image binds to all interfaces inside the 
 
 ## Development
 
-The React and TypeScript client is in [web](web). A Node.js HTTP server in [server](server) serves the Vite build and streams status updates. The SDK runs only on the server.
+The React and TypeScript client is in [web](web). A Node.js HTTP server in [server](server) serves the Vite build and streams status updates. In Node mode the SDK runs on the server. Static builds load it in the browser when needed. Live liquidity operations require the Node app.
 
 ```sh
 npm run check
 npm test
 npm run build
+npm run build:pages
+npm run build:browser
+node --test tests/static.mjs
 npm start
 ```
 
 The tests use temporary stores, mocked wallet adapters and a loopback Beignet peer. They need local socket access and never make a real payment. Rebuild and restart after edits. The SDK dependency is pinned to a Git revision because the npm registry name belongs to a different project.
+
+The [Pages workflow](.github/workflows/pages.yml) tests the Node app, builds both static variants, packages the standalone files and publishes only `dist/pages` on pushes to `main`.

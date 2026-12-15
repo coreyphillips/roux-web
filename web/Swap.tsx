@@ -4,7 +4,8 @@ import {
   Clock3, Copy, History, LoaderCircle, PencilLine, RotateCcw, ShieldCheck, Zap
 } from 'lucide-react';
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
-import { post } from './api.js';
+import { BackupButton } from './BrowserConnections.js';
+import { browser, post } from './api.js';
 
 const format = (n: number) => n.toLocaleString('en-US');
 const sats = (n: number) => format(n) + ' sats';
@@ -144,6 +145,9 @@ export function Composer({connection, swaps, refresh}: {connection: Connection; 
           !current && valid ? 'Getting quote…' : 'Review swap'}
         {retryable ? <RotateCcw size={17} /> : <ArrowRight size={19} />}
       </button>
+      {browser && connection.mode === 'demo' && <a className="text-link" href="#connections">
+        Connect for live quotes or swaps <ArrowRight size={15} />
+      </a>}
       {quotesOnly && <a className="text-link" href="#connections">Connect a wallet to swap <ArrowRight size={15} /></a>}
     </section>
     {waiting.length > 0 && <a className="pending" href="#history"><Clock3 size={17} />
@@ -184,7 +188,8 @@ export function Activity({swaps}: {swaps: Swap[]}) {
 export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Connection; refresh: () => void}) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
-  if (!swap) return <section className="card"><h2>Looking up swap</h2>
+  if (!swap) return <section className="card empty"><h2>Looking up swap</h2>
+    {browser && connection.mode === 'demo' && <a className="text-link" href="#connections">Unlock your wallet to resume</a>}
     <p className="muted">If this swap is missing, check your connection and history.</p>
     <a className="secondary" href="#history">View history</a></section>;
   const {id, action, state, direction, amountSat, invoiceSat} = swap;
@@ -233,8 +238,12 @@ export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Co
         </li>;
       })}</ol>}
     {action === 'checkFunding' && <p className="error" role="alert">Funding is uncertain. Check the wallet for an existing transaction. Do not send again. Roux will keep looking for the funding output.</p>}
-    {action === 'attention' && <p className="error" role="alert">Check the configured provider, wallet and Bitcoin Core. Keep the server running for recovery.</p>}
+    {action === 'attention' && <p className="error" role="alert">{browser ? 'Check the provider, LND and Esplora. Keep this tab open for recovery.' : 'Check the configured provider, wallet and Bitcoin Core. Keep the server running for recovery.'}</p>}
     {error && <p className="error" role="alert"><CircleAlert size={16} /> {error} Check the wallet and history before retrying.</p>}
+    {browser && !demo && !done && <>
+      <p className="muted note">{review ? 'Save this contract and its keys before approving.' : 'Keep a fresh copy of your recovery vault.'}</p>
+      <BackupButton />
+    </>}
     {review && !error && <button className="primary" disabled={busy} onClick={confirm}>
       {busy ? 'Submitting…' : demo ? 'Confirm demo swap' : reverse ? 'Pay Lightning invoice' : 'Fund swap'} <ArrowRight size={18} />
     </button>}

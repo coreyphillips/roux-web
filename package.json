@@ -20,10 +20,12 @@
     "build": "npm run check && tsc -p tsconfig.server.json && vite build web --outDir ../dist/web --emptyOutDir",
     "prepare": "npm run build",
     "start": "node dist/server/index.js",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "build:browser": "npm run check && vite build web --mode browser --base ./ --outDir ../dist/browser --emptyOutDir",
+    "build:pages": "npm run check && vite build web --mode pages --base /roux-web/ --outDir ../dist/pages --emptyOutDir"
   },
   "dependencies": {
-    "roux": "git+https://github.com/coreyphillips/roux.git#f569386d2ce74a57228a9cc4e82f1a142e5d771d",
+    "roux": "git+https://github.com/coreyphillips/roux.git#543a0340a23a35d80c1e7b8a2ee7da2c497045bd",
     "ws": "^8.18.3"
   },
   "devDependencies": {
@@ -37,7 +39,8 @@
     "react-dom": "19.3.1",
     "tsx": "4.23.16",
     "typescript": "~5.9.3",
-    "vite": "8.4.4"
+    "vite": "8.4.4",
+    "vite-plugin-wasm": "3.6.0"
   },
   "overrides": {
     "smol-toml": "1.9.1"

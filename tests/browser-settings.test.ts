@@ -1,0 +1,57 @@
+import { mainnetProvider } from '../shared.js';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { networks, validateBrowserSettings } from '../web/browserSettings.js';
+
+const peer = '02' + '37'.repeat(32) + '@';
+const common = {
+  network: 'regtest', provider: peer + 'wss://peer.invalid/ws',
+  mode: 'wallet', lndUrl: 'https://node.invalid', chainUrl: 'https://chain.invalid/api',
+  macaroonHex: 'a1b2', passphrase: 'test passphrase', vault: 'create'
+} as const;
+
+test('browser quotes accept secure WebSocket paths and relayed Iroh on all networks', () => {
+  for (const network of networks) {
+    for (const provider of [common.provider, mainnetProvider]) {
+      validateBrowserSettings({ mode: 'quotes', network, provider }, true);
+    }
+  }
+  for (const provider of [
+    'wss://peer.invalid', peer + 'peer.invalid:9735', peer + 'ws://peer.invalid',
+    peer + 'wss://user:secret@peer.invalid', peer + 'wss://peer.invalid/?token=secret',
+    mainnetProvider.split('?')[0], mainnetProvider.replace('https', 'http'),
+    mainnetProvider + '&relay=https://other.invalid'
+  ]) {
+    assert.throws(() => validateBrowserSettings({ ...common, provider }, false), /provider|pairing|relay/);
+  }
+});
+
+test('only loopback regtest may use plaintext transports', () => {
+  const local = {
+    ...common, provider: peer + 'ws://localhost:9735/ws', lndUrl: 'http://127.0.0.1:8080',
+    chainUrl: 'http://[::1]:3000'
+  };
+  validateBrowserSettings(local, false);
+  assert.throws(() => validateBrowserSettings({ ...local, network: 'testnet' }, false), /provider/);
+  for (const url of ['http://localhost.invalid', 'https://user:pass@node.invalid', 'https://node.invalid#key']) {
+    assert.throws(() => validateBrowserSettings({ ...common, lndUrl: url }, false), /LND REST/);
+    assert.throws(() => validateBrowserSettings({ ...common, chainUrl: url }, false), /Esplora/);
+  }
+});
+
+test('hosted profile never permits mainnet wallets, even with acknowledgement', () => {
+  const mainnet = { ...common, network: 'mainnet' } as const;
+  assert.throws(() => validateBrowserSettings({ ...mainnet, acceptMainnet: true }, true), /self-hosted/);
+  assert.throws(() => validateBrowserSettings(mainnet, false), /Acknowledge/);
+  validateBrowserSettings({ ...mainnet, acceptMainnet: true }, false);
+  assert.throws(() => validateBrowserSettings(common, true), /test wallet/);
+  validateBrowserSettings({ ...common, acceptTestWallet: true }, true);
+});
+
+test('invalid credentials and recovery options fail before connecting', () => {
+  for (const macaroonHex of ['', 'abc', 'zz']) {
+    assert.throws(() => validateBrowserSettings({ ...common, macaroonHex }, false), /macaroon/);
+  }
+  assert.throws(() => validateBrowserSettings({ ...common, passphrase: 'short' }, false), /passphrase/);
+  assert.throws(() => validateBrowserSettings({ ...common, vault: 'restore' }, false), /backup/);
+});

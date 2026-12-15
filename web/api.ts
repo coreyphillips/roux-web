@@ -1,6 +1,10 @@
+import { currentSession } from './local.js';
+
+export const browser = import.meta.env.MODE === 'pages' || import.meta.env.MODE === 'browser';
 export class SignInRequired extends Error {}
 
 export async function request<T>(name: string, options?: RequestInit): Promise<T> {
+  if (browser) return currentSession().request<T>(name, options);
   const response = await fetch('/api/' + name, options);
   const result = await response.json();
   if (response.status === 401) throw new SignInRequired('Open the sign-in link printed by the Roux Web server.');

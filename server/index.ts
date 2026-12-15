@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url';
-import { PublicError, type Engine } from '../shared.js';
+import { mainnetProvider, PublicError, type Engine } from '../shared.js';
 import { createDemo } from './demo.js';
 import { actions } from './actions.js';
 import { startHttp } from './http.js';
 import { createWallet } from './wallet.js';
 import { createLiquidity } from './liquidity.js';
-
-const mainnetProvider = '025501f56b72e7b999443b836ae1bff4c6fff514943d3f6677302a9189949bd99c@iroh:8ec01f040891cb3f9973a1f6139d36c24a4e42b2939186e1508848fc09f8a640?relay=https%3A%2F%2Fuse1-1.relay.n0.iroh.link.%2F';
 
 async function main() {
   const args = process.argv.slice(2);
