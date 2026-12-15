@@ -4,7 +4,7 @@ Swap bitcoin between Lightning and the chain with [Roux](https://github.com/core
 
 | Deployment | Quotes | Wallet and swaps | Other features |
 | --- | --- | --- | --- |
-| [GitHub Pages](https://coreyphillips.github.io/roux-web/) | Live, including mainnet | Dedicated LND test wallets on regtest, signet or testnet | Offline demo |
+| [GitHub Pages](https://coreyphillips.github.io/roux-web/) | Live, including mainnet | LND on regtest, signet, testnet and mainnet with explicit opt-in | Offline demo |
 | [Standalone browser build](https://coreyphillips.github.io/roux-web/roux-web.zip) | Live | LND, including explicit mainnet opt-in | Offline demo |
 | [Node.js](#run-with-nodejs) or [Docker](#docker) | Live | LND and Core Lightning with Bitcoin Core | Live inbound liquidity, direct funding and persistent monitoring |
 
@@ -16,11 +16,13 @@ The static app runs the same swap client as Node via `roux/browser`. It talks di
 
 ## Browser wallet
 
-Use a dedicated test node first. **Never enter a mainnet macaroon on Pages.** GitHub projects under a single host share a browser origin, and [GitHub advises against sensitive transactions on Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). The hosted build limits wallet mode to test networks. Only use disposable test credentials there. For real funds, review the code and use a dedicated origin you control or the Node app.
+**Mainnet swaps spend real bitcoin.** To enable them, open [Connections](https://coreyphillips.github.io/roux-web/#connections) in its own tab, choose **LND wallet**, select **mainnet** and acknowledge the spending risk. Regtest remains the wallet default. If you already have a test vault, use a separate browser profile for mainnet to preserve the original vault.
 
-1. Select **Connect**, then **LND wallet**. Choose the network and paste the Beignet pairing URI. The provider must offer the requested swap direction and have a route to or from your node.
+[GitHub advises against sensitive transactions on Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Other projects served from the same host [share the browser origin](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy). A CORS permission for that origin covers every project on it. For better isolation, serve a reviewed [standalone build](#standalone-browser-build) on a dedicated origin you control or use the Node app.
+
+1. Select **Connect**, then **LND wallet**. Choose the network and verify the Beignet pairing URI. Mainnet starts with the public provider used for quotes. You can replace it with your own. The provider must offer the requested swap direction and have a route to or from your node.
 2. Supply your own LND REST and trusted Esplora API base URLs. Use browser-trusted HTTPS certificates. The APIs must allow the exact web origin via CORS, including GET, POST and OPTIONS, Content-Type and the LND Grpc-Metadata-macaroon header. Origins have no path. Avoid exposing your node publicly or enabling wildcard access. Plain HTTP and WebSocket are limited to loopback on regtest. Browser mixed-content or local network protections may require a local build.
-3. Use a short-lived, narrowly scoped LND macaroon in hex. The adapter uses GetInfo, NewAddress, SendPaymentSync, ListPayments, AddInvoice, LookupInvoice, SendCoins and GetTransactions. It checks the node and network before spending. Only the selected LND endpoint receives the macaroon. The app keeps it in memory until you lock or close the session. Esplora sees chain queries and broadcasts. You trust it for chain membership and confirmation depth.
+3. Verify the LND URL. Use a short-lived, [narrowly scoped LND macaroon](https://docs.lightning.engineering/lightning-network-tools/lnd/macaroons) in hex. Never enter an admin macaroon. The adapter uses GetInfo, NewAddress, SendPaymentSync, ListPayments, AddInvoice, LookupInvoice, SendCoins and GetTransactions. It checks the node and network before spending. Only the selected LND endpoint receives the macaroon. The app keeps it in memory until you lock or close the session. Esplora sees chain queries and broadcasts. You trust it for chain membership and confirmation depth.
 4. Create a recovery vault with a unique passphrase. Review the [fees](#swaps-and-fees), then select **Review swap**. Save the encrypted backup and keep the passphrase separately. Confirm only after checking the verified terms. The approval can send a payment or broadcast a funding transaction.
 5. **Keep this tab open, unlocked and awake** until settlement, claim or refund. Browsers may suspend background tabs. A missed claim deadline can cost funds. Use the Node app when you need ongoing background monitoring.
 

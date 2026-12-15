@@ -94,8 +94,10 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
   const macaroon = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
-  const restricted = hostedPages || network === 'mainnet';
-  const ready = !wallet || ((slot === 'saved' || slot === 'empty') && (!restricted || accepted));
+  const mainnet = network === 'mainnet';
+  const framed = mainnet && window.self !== window.top;
+  const needsConsent = hostedPages || mainnet;
+  const ready = !wallet || (!framed && (slot === 'saved' || slot === 'empty') && (!needsConsent || accepted));
 
   useEffect(() => {
     mounted.current = true;
@@ -114,7 +116,7 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
   function select(nextWallet: boolean, next: Network) {
     setWallet(nextWallet);
     setNetwork(next);
-    setProvider(!nextWallet && next === 'mainnet' ? mainnetProvider : '');
+    setProvider(next === 'mainnet' ? mainnetProvider : '');
     setAccepted(false);
     setRestore(false);
     fail('');
@@ -178,29 +180,34 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
     {wallet && <div className="browser-help">
       <a href="https://github.com/coreyphillips/roux-web#browser-wallet" target="_blank" rel="noreferrer">Wallet setup guide</a>
       {import.meta.env?.MODE === 'pages' && <a href={import.meta.env.BASE_URL + 'roux-web.zip'} download>
-        <Download size={15} /> Self-host for mainnet
+        <Download size={15} /> Download standalone app
       </a>}
     </div>}
     <form autoComplete="off" onSubmit={connect}>
       <fieldset className="setup" disabled={busy}>
         <label>Bitcoin network
           <select value={network} onChange={e => select(wallet, e.target.value as Network)}>
-            {networks.filter(n => !(hostedPages && wallet && n === 'mainnet')).map(n => <option key={n}>{n}</option>)}
+            {networks.map(n => <option key={n}>{n}</option>)}
           </select>
         </label>
         <label>Beignet pairing URI
           <textarea required rows={3} value={provider} autoCapitalize="none" spellCheck="false"
             placeholder="Public key followed by @wss://… or @iroh:…" onChange={e => setProvider(e.target.value)} />
         </label>
-        <p className="muted note">{!wallet && provider === mainnetProvider
+        <p className="muted note">{provider === mainnetProvider
           ? 'The default is the public mainnet Beignet provider from the Roux quickstart.'
           : 'Use a secure WebSocket address or an Iroh URI with its HTTPS relay hint.'}</p>
         {wallet && <>
           {slot === 'blocked' && <p className="error" role="alert">Enable site storage and reload to use the wallet.</p>}
-          {restricted && <label className="browser-consent">
+          {framed && <p className="error" role="alert">Open Roux Web directly in its own tab to connect a wallet.</p>}
+          {mainnet && hostedPages && <p className="mainnet-warning note">
+            <strong>GitHub Pages shares this origin with other projects.</strong> Code on this origin can access an unlocked wallet.
+            For better isolation, serve the standalone app on a dedicated origin you control.
+          </p>}
+          {needsConsent && !framed && <label className="browser-consent">
             <input type="checkbox" required checked={accepted} onChange={e => setAccepted(e.target.checked)} />
-            {hostedPages ? 'I am using a dedicated test node and test credentials only. Mainnet wallets require a self-hosted build.'
-              : 'I trust this build and understand that this connection can spend real bitcoin.'}
+            {mainnet ? 'I trust this site and understand that this mainnet connection can spend real bitcoin.'
+              : 'I am using a dedicated test node and test credentials only.'}
           </label>}
           {ready && <div className="setup" key={network}>
             <label>LND REST URL<input required type="url" name="lnd" placeholder="https://…" /></label>
@@ -208,7 +215,7 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
             <label>Scoped LND macaroon (hex)
               <input required type="password" ref={macaroon} autoComplete="off" spellCheck="false" />
             </label>
-            <p className="muted note">Use a dedicated, limited macaroon. It goes directly to the LND address above and stays in memory for this session.</p>
+            <p className="muted note">Verify the LND URL before connecting. Use a short-lived, limited macaroon. Never enter an admin macaroon.</p>
             <h2>{slot === 'saved' ? 'Unlock recovery vault' : restore ? 'Restore backup' : 'Create recovery vault'}</h2>
             {slot === 'empty' && <>
               <label className="browser-consent">
@@ -218,7 +225,7 @@ function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { 
               {restore && <label>Latest vault backup<input type="file" name="backup" required /></label>}
             </>}
             <p className="muted note">{slot === 'saved' || restore
-              ? 'Use the original node, network, provider and passphrase. Keep only one copy of this vault active.'
+              ? 'Use the original node, network, provider and passphrase. For a different network, use a separate browser profile.'
               : 'This browser stores one encrypted ledger for this node, network and provider. Keep a backup and a separate copy of the passphrase.'}</p>
             <label>Vault passphrase
               <input type="password" ref={password} required autoComplete="off" minLength={12} placeholder="At least 12 characters" />

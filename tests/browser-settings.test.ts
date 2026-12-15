@@ -39,12 +39,23 @@ test('only loopback regtest may use plaintext transports', () => {
   }
 });
 
-test('hosted profile never permits mainnet wallets, even with acknowledgement', () => {
+test('Pages and standalone mainnet wallets require explicit spending consent and secure endpoints', () => {
   const mainnet = { ...common, network: 'mainnet' } as const;
-  assert.throws(() => validateBrowserSettings({ ...mainnet, acceptMainnet: true }, true), /self-hosted/);
-  assert.throws(() => validateBrowserSettings(mainnet, false), /Acknowledge/);
-  validateBrowserSettings({ ...mainnet, acceptMainnet: true }, false);
+  for (const pages of [true, false]) {
+    assert.throws(() => validateBrowserSettings(mainnet, pages), /Acknowledge/);
+    assert.throws(() => validateBrowserSettings({ ...mainnet, acceptTestWallet: true }, pages), /Acknowledge/);
+    const accepted = { ...mainnet, acceptMainnet: true };
+    validateBrowserSettings(accepted, pages);
+    validateBrowserSettings({ ...accepted, provider: mainnetProvider }, pages);
+    assert.throws(() => validateBrowserSettings({ ...accepted, lndUrl: 'http://localhost:8080' }, pages), /LND REST/);
+    assert.throws(() => validateBrowserSettings({ ...accepted, chainUrl: 'http://localhost:3000' }, pages), /Esplora/);
+    assert.throws(() => validateBrowserSettings({ ...accepted, provider: peer + 'ws://localhost' }, pages), /provider/);
+  }
+});
+
+test('test wallet and mainnet acknowledgments are independent on Pages', () => {
   assert.throws(() => validateBrowserSettings(common, true), /test wallet/);
+  assert.throws(() => validateBrowserSettings({ ...common, acceptMainnet: true }, true), /test wallet/);
   validateBrowserSettings({ ...common, acceptTestWallet: true }, true);
 });
 

@@ -50,8 +50,7 @@ export function validateBrowserSettings(settings: BrowserSettings, pages = hoste
   }
   if (mode === 'quotes') return;
   if (network === 'mainnet') {
-    if (pages) throw new PublicError('Mainnet wallets require a self-hosted build.');
-    if (!settings.acceptMainnet) throw new PublicError('Acknowledge real bitcoin spending to continue.');
+    if (settings.acceptMainnet !== true) throw new PublicError('Acknowledge real bitcoin spending to continue.');
   } else if (pages && !settings.acceptTestWallet) {
     throw new PublicError('Confirm this is a dedicated test wallet.');
   }

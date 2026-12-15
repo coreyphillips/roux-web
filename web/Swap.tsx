@@ -223,7 +223,7 @@ export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Co
     <Costs reverse={reverse} />
     {review && <>
       <div className="verified"><ShieldCheck size={18} />
-        {demo ? 'Simulated contract' : 'Contract verified'} · Expires {date(swap.expiresAt)}</div>
+        {demo ? 'Simulated contract' : connection.network === 'mainnet' ? 'Mainnet contract verified' : 'Contract verified'} · Expires {date(swap.expiresAt)}</div>
       <p className="muted note">{demo ? 'This simulation uses no funds.' :
         reverse ? 'Approving pays the Lightning invoice from your node.' : 'Approving funds the contract from your on-chain wallet.'}</p>
     </>}

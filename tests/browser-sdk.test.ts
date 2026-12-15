@@ -50,49 +50,78 @@ test('browser SDK exchanges encoded quotes in both directions offline', async t 
   assert.ok(reverse.allowed && submarine.allowed);
 });
 
-test('the browser bundle verifies LND and Esplora and reopens encrypted recovery data', {
-  skip: !globalThis.navigator?.locks && 'Requires Web Locks'
-}, async t => {
-  const saved = new Map<string, string>();
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key: string) => saved.get(key) ?? null,
-    setItem: (key: string, value: string) => saved.set(key, value)
-  } });
-  t.after(() => {
-    if (original) Object.defineProperty(globalThis, 'localStorage', original);
-    else Reflect.deleteProperty(globalThis, 'localStorage');
-  });
-  const settings = {
-    mode: 'wallet', network: 'regtest', provider: '02' + 'ab'.repeat(32) + '@wss://peer.invalid',
-    lndUrl: 'https://lnd.invalid', chainUrl: 'https://chain.invalid/api',
-    macaroonHex: 'abba', passphrase: 'test vault passphrase'
-  } as const;
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    const key = new Headers(init.headers).get('Grpc-Metadata-macaroon');
-    if (url === settings.chainUrl + '/block-height/0') {
-      assert.equal(key, null);
-      return new Response('0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206');
+const genesis = {
+  regtest: '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206',
+  mainnet: '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'
+};
+
+for (const network of ['regtest', 'mainnet'] as const) {
+  test(`the browser bundle verifies ${network} LND and Esplora and reopens encrypted recovery data`, {
+    skip: !globalThis.navigator?.locks && 'Requires Web Locks'
+  }, async t => {
+    const saved = new Map<string, string>();
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => saved.set(key, value)
+    } });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, 'localStorage', original);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    });
+    const settings = {
+      mode: 'wallet', network, acceptMainnet: network === 'mainnet',
+      provider: network === 'mainnet' ? mainnetProvider : '02' + 'ab'.repeat(32) + '@wss://peer.invalid',
+      lndUrl: 'https://lnd.invalid', chainUrl: 'https://chain.invalid/api',
+      macaroonHex: 'abba', passphrase: 'test vault passphrase'
+    } as const;
+    let chainNetwork = network;
+    let nodeNetwork = network;
+    const fetch = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      assert.equal(init.redirect, 'error');
+      assert.equal(init.credentials, 'omit');
+      assert.equal(init.method, 'GET');
+      const key = new Headers(init.headers).get('Grpc-Metadata-macaroon');
+      if (url === settings.chainUrl + '/block-height/0') {
+        assert.equal(key, null);
+        return new Response(genesis[chainNetwork]);
+      }
+      assert.equal(url, settings.lndUrl + '/v1/getinfo');
+      assert.equal(key, settings.macaroonHex);
+      return Response.json({ identity_pubkey: '03' + 'cd'.repeat(32), chains: [{ network: nodeNetwork }] });
+    });
+    class OfflinePeer extends sdk.BrowserPeerLink {
+      override async connectNode() { throw new Error('Provider offline'); }
     }
-    assert.equal(url, settings.lndUrl + '/v1/getinfo');
-    assert.equal(key, settings.macaroonHex);
-    return Response.json({ identity_pubkey: '03' + 'cd'.repeat(32), chains: [{ network: 'regtest' }] });
+    const start = (vault: 'open' | 'restore' | 'create', backup?: string) =>
+      createBrowserEngine({ ...settings, vault, backup }, () => {}, async () => ({ ...sdk, BrowserPeerLink: OfflinePeer }));
+    if (network === 'mainnet') {
+      await assert.rejects(createBrowserEngine({
+        ...settings, vault: 'create', acceptMainnet: false
+      }), /Acknowledge/);
+      assert.equal(fetch.mock.callCount(), 0);
+      chainNetwork = 'regtest';
+      await assert.rejects(start('create'), /verify Esplora/);
+      assert.equal(fetch.mock.callCount(), 1);
+      chainNetwork = network;
+      nodeNetwork = 'regtest';
+      await assert.rejects(start('create'), /verify LND/);
+      assert.equal(saved.size, 0);
+      nodeNetwork = network;
+    }
+    const fresh = await start('create');
+    assert.equal(fresh.snapshot().connection.network, network);
+    assert.equal(fresh.snapshot().connection.mode, 'wallet');
+    t.after(() => fresh.close());
+    assert.equal(fresh.snapshot().connection.node, 'lnd');
+    await assert.rejects(start('open'), /another tab/);
+    const backup = sdk.BrowserVault.exportBackup();
+    assert.ok(!backup.includes(settings.passphrase));
+    await fresh.close();
+    const reopened = await start('open');
+    await reopened.close();
+    saved.clear();
+    const restored = await start('restore', backup);
+    await restored.close();
   });
-  class OfflinePeer extends sdk.BrowserPeerLink {
-    override async connectNode() { throw new Error('Provider offline'); }
-  }
-  const start = (vault: 'open' | 'restore' | 'create', backup?: string) =>
-    createBrowserEngine({ ...settings, vault, backup }, () => {}, async () => ({ ...sdk, BrowserPeerLink: OfflinePeer }));
-  const fresh = await start('create');
-  t.after(() => fresh.close());
-  assert.equal(fresh.snapshot().connection.node, 'lnd');
-  await assert.rejects(start('open'), /another tab/);
-  const backup = sdk.BrowserVault.exportBackup();
-  assert.ok(!backup.includes(settings.passphrase));
-  await fresh.close();
-  const reopened = await start('open');
-  await reopened.close();
-  saved.clear();
-  const restored = await start('restore', backup);
-  await restored.close();
-});
+}

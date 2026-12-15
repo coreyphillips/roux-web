@@ -1,6 +1,8 @@
 .browser-connections fieldset { border: 0; padding: 0; margin: 0; }
 .browser-connections textarea { resize: vertical; font: 14px/1.45 ui-monospace, monospace; }
 .browser-connections input { width: 100%; }
+.mainnet-warning { padding: 12px 14px; border-radius: 12px; background: var(--pale); color: var(--ink); }
+.mainnet-warning strong { display: block; margin-bottom: 4px; color: var(--hot); }
 .browser-connections .browser-consent {
   display: flex;
   gap: 10px;
