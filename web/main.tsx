@@ -6,6 +6,7 @@ import { BrowserConnections } from './BrowserConnections.js';
 import { currentSession, changeSession } from './local.js';
 import { browser, request, post, SignInRequired } from './api.js';
 import { Activity, Composer, CopyValue, Detail } from './Swap.js';
+import { ThemePicker } from './ThemePicker.js';
 import { Setup } from './Setup.js';
 import { Liquidity } from './Liquidity.js';
 import './style.css';
@@ -129,11 +130,16 @@ function App() {
         <a key={hash} href={'#'+hash} aria-current={current === hash ? 'page' : undefined}>
           <Icon size={17} strokeWidth={2.1} />{label}
         </a>)}</nav>
-      {c && <a href="#connections" className="connection" aria-label="Connections" aria-current={current === 'connections' ? 'page' : undefined}>
-        <span className={'led ' + (offline || !c.connected ? 'off' : demo ? 'simulated' : '')} />
-        {demo && browser ? 'Connect' : <> {demo ? 'Demo' : !c.connected ? 'Disconnected' : c.mode === 'wallet' ? nodes[c.node] : 'Quotes'} · {c.network}</>}
-        <ChevronDown size={15} />
-      </a>}
+      <div className="toolbar">
+        <ThemePicker />
+        {c && <a href="#connections" className="connection" aria-label="Connections" aria-current={current === 'connections' ? 'page' : undefined}>
+          <span className={'led ' + (offline || !c.connected ? 'off' : demo ? 'simulated' : '')} />
+          {demo && browser ? 'Connect' : <span>
+            <span className="node-status">{demo ? 'Demo' : !c.connected ? 'Disconnected' : c.mode === 'wallet' ? nodes[c.node] : 'Quotes'} · </span>{c.network}
+          </span>}
+          <ChevronDown size={15} />
+        </a>}
+      </div>
     </div></header>
     <main className={current === 'swap' ? 'narrow' : ''}>
       {error || offline || !state || !c ? <section className="card empty" role="status">

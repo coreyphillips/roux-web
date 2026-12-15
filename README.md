@@ -8,6 +8,8 @@ Swap bitcoin between Lightning and the chain with [Roux](https://github.com/core
 | [Standalone browser build](https://coreyphillips.github.io/roux-web/roux-web.zip) | Live | LND, including explicit mainnet opt-in | Offline demo |
 | [Node.js](#run-with-nodejs) or [Docker](#docker) | Live | LND and Core Lightning with Bitcoin Core | Live inbound liquidity, direct funding and persistent monitoring |
 
+Use the **Theme** menu beside the connection button to choose **Light**, **Dark** or **System**. Light is the default. System follows your device, and the app remembers your choice when browser storage is available.
+
 ## Get a live quote
 
 Open [Connections](https://coreyphillips.github.io/roux-web/#connections), leave **Live quotes** selected and click **Connect for live quotes**. Enter the on-chain amount in sats, switch direction with the arrows and expand **Provider fee** to see limits and confirmations. No wallet is needed. The initial offline demo uses simulated amounts until you connect.
