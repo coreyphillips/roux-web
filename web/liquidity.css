@@ -1,0 +1,47 @@
+.liquidity, .liquidity .card, .liquidity fieldset {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.liquidity { overflow-wrap: anywhere; }
+.liquidity .card > *, .liquidity fieldset, .liquidity p { min-width: 0; margin: 0; }
+.liquidity fieldset { border: 0; padding: 0; }
+.liquidity p { line-height: 1.5; font-size: 14px; }
+.liquidity label { display: grid; gap: 8px; }
+.liq-tabs { display: flex; gap: 3px; background: var(--wash); border-radius: 14px; padding: 4px; }
+.liq-tabs button, .liq-ok {
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.liq-tabs button {
+  flex: 1;
+  color: var(--soft);
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  min-height: 43px;
+  padding: 4px;
+}
+.liq-tabs button[aria-pressed="true"] { color: var(--ink); background: var(--paper); box-shadow: 0 1px 4px #42280716; }
+.liq-ok { color: var(--green); justify-content: flex-start; }
+.liq-number { position: relative; }
+.liq-number input { width: 100%; padding-right: 52px; }
+.liq-number span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--soft); font-weight: 400; }
+.liquidity textarea { resize: vertical; }
+.liquidity .liq-sample { justify-self: start; margin-top: -10px; padding: 6px 0; border: none; background: none; color: var(--hot); font-size: 14px; }
+.liquidity dl { display: grid; grid-template-columns: auto auto; gap: 12px; font-size: 14px; }
+.liquidity dt { color: var(--soft); }
+.liquidity dd { margin: 0; text-align: right; font-weight: 600; }
+.liquidity pre, .liquidity code { font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.liquidity pre { background: var(--wash); border-radius: 12px; padding: 14px; }
+.liquidity details { border-top: 1px solid var(--line); font-size: 14px; }
+.liquidity summary { cursor: pointer; padding-top: 14px; }
+.liquidity details p { margin-top: 10px; }
+@media (max-width: 440px) {
+  .liq-tabs button { font-size: 13px; }
+  .liq-tabs svg { display: none; }
+}

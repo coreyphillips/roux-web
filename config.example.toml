@@ -1,0 +1,28 @@
+# Copy outside the checkout. Give each wallet and network its own store.
+network = "regtest"
+node = "lnd"
+
+[Roux]
+provider = "<provider-pubkey>@<host>:<port>"
+store = "~/.roux-web/regtest-lnd.json"
+
+[Roux.Bitcoind]
+host = "127.0.0.1"
+port = 18443
+cookie = "~/.bitcoin/regtest/.cookie"
+
+[LND]
+macaroon = "~/.lnd/data/chain/bitcoin/regtest/admin.macaroon"
+certificate = "~/.lnd/tls.cert"
+
+[Roux.LND]
+restHost = "127.0.0.1"
+restPort = 8080
+
+# To use Core Lightning, set node to "cln" above, choose a separate store,
+# and remove the comment markers from the following table.
+# [Roux.CLN]
+# host = "127.0.0.1"
+# port = 3010
+# runeFile = "~/.lightning/roux.rune"
+# ca = "~/.lightning/regtest/ca.pem"
