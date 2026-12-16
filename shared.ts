@@ -35,6 +35,8 @@ export interface Swap extends Terms {
   expiresAt: number; // milliseconds
   refundHeight: number;
   txid?: string;
+  /** Source of the Lightning result, independent of Bitcoin confirmation. */
+  lightningSettlement?: 'provider' | 'wallet';
   action?: 'confirm' | 'checkFunding' | 'attention';
 }
 

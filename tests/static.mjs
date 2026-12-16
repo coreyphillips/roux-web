@@ -44,6 +44,8 @@ for (const mode of ['pages', 'browser']) {
     assert.doesNotMatch(code, /\/api\/events|['"`]\/api\/['"`]|ROUX_CONFIG|node:fs|node:net/);
     assert.match(code, /Grpc-Metadata-macaroon/);
     assert.match(code, /roux-vault-v1/);
+    assert.ok(code.includes('providerSettlement'), 'The browser SDK reads settlement reports');
+    assert.ok(code.includes('lightningSettlement'), 'The browser app shows Lightning progress');
   });
 }
 

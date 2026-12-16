@@ -35,7 +35,14 @@ export function SwapProgress({engine, swap}: Props) {
 
   return <>
     {detail && <p className={caution ? 'error' : 'note'} role={caution ? 'alert' : 'status'}>{detail}</p>}
-    <section className="chain-status" aria-label="Bitcoin progress">
+    <section className="chain-status" aria-label="Swap progress">
+      {swap.direction === 'reverse' && swap.claimTxid && (swap.state === 'CLAIM_BROADCAST' || swap.state === 'CLAIMED') &&
+        <div className="row depth settlement">
+          <span>Lightning payment</span>
+          <strong aria-live="polite">{swap.lightningSettlement === 'provider' ? 'Settled per provider' : 'Check wallet'}</strong>
+        </div>}
+      {swap.state === 'CLAIM_BROADCAST' && swap.claimTxid && !swap.publishing &&
+        <div className="row depth"><span>Bitcoin payout</span><strong>{stale || !swap.funded ? 'Checking' : 'Confirming'}</strong></div>}
       {swap.funded && <div className="row depth">
         <span>Funding confirmations</span>
         {depth !== undefined ? <strong aria-live="polite" className={depth >= swap.confirmations ? 'reached' : ''}>

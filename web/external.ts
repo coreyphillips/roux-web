@@ -207,6 +207,9 @@ export function createExternalEngine(
       spend?.attempts.filter(a => a.broadcastAt !== undefined).at(-1)?.txidHex;
     const kind = r.resolution?.kind ?? (sub ? 'refund' : 'claim');
     const claimTxid = kind === 'claim' ? observed : undefined;
+    const reportedClaim = !sub && r.payment?.external ? r.providerSettlement?.claimTxidHex : undefined;
+    const reported = claimTxid && reportedClaim &&
+      spend?.attempts.some(a => a.broadcastAt !== undefined && a.txidHex === reportedClaim);
     const refundTxid = kind === 'refund' ? observed : undefined;
     const claimFee = !sub && claimTxid ? spend?.attempts.find(a => a.txidHex === claimTxid)?.feeSat : undefined;
     const short = sub && !r.funding ? r.shortDeposit : undefined;
@@ -231,6 +234,7 @@ export function createExternalEngine(
       txid: observed ?? funding?.txidHex,
       fundingTxid: funding?.txidHex, fundingHeight: knownHeight(funding?.confirmedHeight),
       claimTxid, claimHeight: !sub && claimTxid ? knownHeight(r.claim?.confirmedHeight) : undefined,
+      ...(reported ? { lightningSettlement: 'provider' as const } : {}),
       refundTxid, refundConfirmationHeight: sub && refundTxid ? knownHeight(r.refund?.confirmedHeight) : undefined,
       providerRefunded: !sub && r.resolution?.kind === 'refund', unknownSpend: r.resolution?.kind === 'other', syncIssue,
       expiresAt: 1000 * expiry,

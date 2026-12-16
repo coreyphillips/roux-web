@@ -31,7 +31,9 @@ export const title = (swap: Swap) =>
   'funded' in swap && !swap.funded && !swap.action && ['PAYING','CREATED'].includes(swap.state)
     ? swap.expiresAt <= Date.now() ? 'Offer expired' : 'Awaiting payment' :
   'funded' in swap && swap.state === 'SETTLED' ? 'Provider claimed' : swap.action === 'confirm' ? 'Awaiting approval' :
-  swap.action ? 'Needs attention' : statuses[swap.state] ?? swap.state;
+  swap.action ? 'Needs attention' :
+  swap.state === 'CLAIM_BROADCAST' && swap.lightningSettlement ? 'Confirming Bitcoin payout' :
+  statuses[swap.state] ?? swap.state;
 
 export function Coin({lightning}: {lightning: boolean}) {
   return <span className={'coin ' + (lightning ? 'bolt' : 'bitcoin')}>
@@ -245,11 +247,16 @@ export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Co
         const complete = i < position || (done && i === position);
         return <li key={name} className={complete ? 'done' : i === position ? 'now' : ''}>
           {complete ? <Check size={17} /> : i === position ? <LoaderCircle className="spin" size={17} /> : <Clock3 size={16} />}
-          {complete ? ({PAYING: 'Payment initiated', FUNDING: 'Funding sent', CLAIM_BROADCAST: 'Claim broadcast',
+          {complete ? ({PAYING: swap.lightningSettlement === 'wallet' ? 'Lightning settled' : 'Payment initiated', FUNDING: 'Funding sent', CLAIM_BROADCAST: 'Claim broadcast',
             REFUND_BROADCAST: 'Refund broadcast'} as Record<string,string>)[name] ?? statuses[name] : statuses[name]}
         </li>;
       })}</ol>}
     {!demo && reverse && state === 'PAYING' && !action && <p className="note muted">Lightning may stay pending until the provider funds the contract, Bitcoin confirms it and Roux publishes your claim.</p>}
+    {!demo && reverse && state === 'CLAIM_BROADCAST' && !action && <p className="note" role="status">
+      {swap.lightningSettlement === 'wallet'
+        ? 'Your wallet confirmed Lightning settlement. Roux is still monitoring the Bitcoin payout.'
+        : 'Your provider can settle Lightning before the claim confirms. Roux is checking your wallet for a payment receipt.'}
+    </p>}
     {!demo && swap.txid && transactionUrl(connection.network, swap.txid) && <a className="text-link" rel="noopener noreferrer" target="_blank"
       href={transactionUrl(connection.network, swap.txid)}>View transaction on mempool.space <ArrowRight size={15}/></a>}
     {action === 'checkFunding' && <p className="error" role="alert">Funding is uncertain. Check the wallet for an existing transaction. Do not send again. Roux will keep looking for the funding output.</p>}

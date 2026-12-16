@@ -53,7 +53,8 @@ function fixture(t: TestContext) {
   const network = {
     tip: height, heightReads: 0, dials: 0, disconnected: false, unavailable: false,
     deposit: undefined as ReturnType<typeof fundingTransaction> | undefined,
-    claim: undefined as ReturnType<typeof transaction> | undefined, loseReply: false, broadcasts: 0
+    claim: undefined as ReturnType<typeof transaction> | undefined, loseReply: false, broadcasts: 0,
+    settledClaimTxid: undefined as string | undefined
   };
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (network.loseReply && init.method === 'POST' && url === config.chainUrl + '/tx') {
@@ -123,6 +124,15 @@ function fixture(t: TestContext) {
       }
       if (subtype === wire.SWAP_STATUS_REQUEST) {
         const { requestId, swapId } = swaps.decodeSwapStatusRequest(data);
+        if (network.deposit && network.settledClaimTxid) {
+          return reply(wire.SWAP_STATUS, swaps.encodeSwapStatus({
+            requestId, swapId, found: true, state: swaps.SwapWireState.SETTLED, currentHeight: network.tip,
+            fundingTxid: Buffer.from(network.deposit.txid, 'hex'), fundingVout: 0,
+            fundingHeight: network.deposit.block, fundingConfirmations: 1,
+            resolutionKind: swaps.SwapWireResolutionKind.CLAIM,
+            resolutionTxid: Buffer.from(network.settledClaimTxid, 'hex'), resolutionConfirmations: 0
+          }));
+        }
         return reply(wire.SWAP_STATUS, swaps.encodeSwapStatus({
           requestId, swapId, found: false, state: swaps.SwapWireState.UNKNOWN, currentHeight: height
         }));
@@ -268,7 +278,7 @@ test('reopening during a failed chain check recovers an existing deposit on reco
   assert.equal(offered.creates, 1);
 });
 
-test('reverse recovery waits for confirmation and checks the chain after losing a broadcast reply', needsLocks, async t => {
+test('reverse recovery distinguishes provider settlement from Bitcoin confirmation after a lost broadcast reply', needsLocks, async t => {
   const { start, network, offered } = fixture(t);
   const { window } = browserEvents(t);
   const engine = start();
@@ -297,10 +307,12 @@ test('reverse recovery waits for confirmation and checks the chain after losing 
   assert.equal(publishing.fundingHeight, network.deposit.block);
   assert.ok(publishing.publishing);
   assert.equal(publishing.claimTxid, undefined);
+  assert.equal(publishing.lightningSettlement, undefined);
   assert.equal(publishing.txid, network.deposit.txid);
   await engine.close();
 
   network.loseReply = false;
+  network.settledClaimTxid = 'fe'.repeat(32);
   const reopened = start();
   await reopened.unlock({ ...access, vault: 'open' });
   await reopened.refresh();
@@ -309,17 +321,39 @@ test('reverse recovery waits for confirmation and checks the chain after losing 
   assert.equal(observed.claimTxid, network.claim.txid);
   assert.equal(observed.claimHeight, undefined);
   assert.equal(observed.publishing, false);
+  assert.equal(observed.lightningSettlement, undefined);
   assert.equal(network.broadcasts, 1);
+  await reopened.close();
 
   const chain = new sdk.EsploraChain(config.chainUrl, config.network);
   t.after(() => chain.close());
   assert.equal(await chain.confirmations('ff'.repeat(32)), null);
   await assert.rejects(chain.confirmations('ee'.repeat(32)), /503/);
   assert.equal(await chain.confirmations(network.claim.txid), 0);
+
+  network.settledClaimTxid = network.claim.txid;
+  const reported = start();
+  await reported.unlock({ ...access, vault: 'open' });
+  await reported.refresh();
+  const advisory = reported.snapshot().swaps[0];
+  assert.equal(advisory.lightningSettlement, 'provider');
+  assert.equal(advisory.state, 'CLAIM_BROADCAST');
+  assert.equal(advisory.claimTxid, network.claim.txid);
+  assert.equal(advisory.claimHeight, undefined);
+  assert.equal(network.broadcasts, 1);
+  await reported.close();
+
+  // The encrypted vault retains the report even if the provider forgets the swap.
+  network.settledClaimTxid = undefined;
+  const resumed = start();
+  await resumed.unlock({ ...access, vault: 'open' });
+  assert.equal(resumed.snapshot().swaps[0].lightningSettlement, 'provider');
+  assert.equal(resumed.snapshot().swaps[0].state, 'CLAIM_BROADCAST');
+  assert.equal(network.broadcasts, 1);
   network.claim.block = ++network.tip;
   assert.equal(await chain.confirmations(network.claim.txid), 1);
-  await reopened.refresh();
-  const claimed = reopened.snapshot().swaps[0];
+  await resumed.refresh();
+  const claimed = resumed.snapshot().swaps[0];
   assert.equal(claimed.state, 'CLAIMED');
   assert.equal(claimed.claimTxid, network.claim.txid);
   assert.equal(claimed.claimHeight, network.claim.block);

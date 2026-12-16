@@ -28,7 +28,9 @@ export function reason(s: ExternalSwap) {
   if (s.shortSat !== undefined && s.state === 'CREATED') return 'The deposit of ' + s.shortSat.toLocaleString('en-US') + ' sats is too small. Do not top it up. Check for a refund after the timeout.';
   if (s.previouslyFunded && !s.funded) return 'The deposit disappeared. Roux is looking for a replacement. Do not send again.';
   if (s.syncIssue || s.action === 'attention') return 'Roux could not verify the latest status. Check your connection. Do not pay again.';
-  if (s.state === 'CLAIM_BROADCAST') return 'Your claim is on the Bitcoin network. The provider can settle Lightning once it verifies the claim. Your wallet may still show pending.';
+  if (s.state === 'CLAIM_BROADCAST') return s.lightningSettlement === 'provider'
+    ? 'The provider reports that it settled Lightning. Check your sending wallet. Your Bitcoin payout is still waiting for confirmation.'
+    : 'Your claim is on the Bitcoin network. The provider can settle Lightning as soon as it verifies the claim in the mempool. Check your sending wallet for the result.';
   if (s.state === 'REFUND_BROADCAST') return 'Your refund is on the Bitcoin network. Waiting for confirmation at your refund address.';
   if (s.canRefund) return 'The refund height has arrived. Check for a paid or pending Lightning payment before requesting a refund.';
   if (s.direction === 'reverse') {

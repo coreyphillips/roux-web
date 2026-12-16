@@ -177,7 +177,7 @@ function Composer({ engine, saved }: Props & { saved: boolean }) {
     </details>}
     <p className="muted note">Keep this tab open until the swap finishes. {review.invoice
       ? 'If payment fails, you can request a refund after the timeout. The provider will receive this invoice.'
-      : 'Your wallet may show a pending payment until the Bitcoin deposit confirms and Roux broadcasts the claim.'}</p>
+      : 'Roux waits for one Bitcoin funding confirmation before claiming. Your provider can then settle Lightning while your payout confirms.'}</p>
     {file ? <><LocalWalletHelp/><button className="secondary" onClick={() => setReview(undefined)}>Edit swap</button></>
       : <Recovery engine={engine} review={review} onBack={() => setReview(undefined)}/>}
   </section>;

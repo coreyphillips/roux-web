@@ -95,6 +95,24 @@ test('quotes include the submarine invoice allowance and never unlock the wallet
   assert.deepEqual([creates, resumes], [[], []]);
 });
 
+test('only a connected payment receipt signals settlement and the newest private attempt stays hidden', async t => {
+  const funding = { txidHex: 'ab'.repeat(32) };
+  const txid = 'cd'.repeat(32);
+  const common = { state: 'CLAIM_BROADCAST', funding, claim: { attempts: [
+    { broadcastAt: 1, txidHex: txid }, { txidHex: 'unpublished' }
+  ] } };
+  const paid = handle('reverse', 'a'.repeat(32), { ...common,
+    payment: { status: 'succeeded', preimageHex: 'private-receipt' } });
+  const pending = handle('reverse', 'b'.repeat(32), { ...common,
+    payment: { status: 'succeeded' }, providerSettlement: { claimTxidHex: txid, reportedAt: 1 } });
+  const { engine } = await fixture(t, { reverse: [paid, pending] });
+  const { swaps } = engine.snapshot();
+  assert.equal(swaps.find(s => s.id === paid.swapIdHex)?.lightningSettlement, 'wallet');
+  assert.equal(swaps.find(s => s.id === pending.swapIdHex)?.lightningSettlement, undefined);
+  assert.deepEqual(swaps.map(s => s.txid), [txid, txid]);
+  assert.doesNotMatch(JSON.stringify(swaps), /sensitive|private-receipt|unpublished|preimage/i);
+});
+
 test('preparation verifies only, keeps secrets private and consumes approval once', async t => {
   const { engine, reverse, creates } = await fixture(t);
   const swap = await engine.prepare('reverse', 100000, 300);

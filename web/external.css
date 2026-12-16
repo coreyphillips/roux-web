@@ -34,6 +34,7 @@
 }
 .depth strong, .chain-check button, .chain-links a {color: var(--hot)}
 .depth .reached {color: var(--green)}
+.depth.settlement {flex-wrap: wrap; row-gap: 4px}
 .chain-links {display: flex; gap: 10px 18px; flex-wrap: wrap; font-size: 13px}
 .chain-links a:hover, .chain-check button:hover {text-decoration: underline}
 .chain-check:not(:first-child) {border-top: 1px solid var(--line); padding-top: 12px}

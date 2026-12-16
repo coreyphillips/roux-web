@@ -60,6 +60,22 @@ test('distinguishes a signed transaction, a broadcast claim and a confirmed payo
   assert.match(reason({...original, providerRefunded: true})!, /reclaimed/);
 });
 
+test('a provider report keeps Bitcoin progress and the close warning visible until confirmation', () => {
+  const sent = { ...original, state: 'CLAIM_BROADCAST', claimTxid, fundingHeight: 1248 };
+  assert.match(render(sent), /Check wallet/);
+  assert.doesNotMatch(render(sent), /Settled per provider/);
+  const reported = { ...sent, lightningSettlement: 'provider' as const };
+  const html = render(reported);
+  assert.match(html, /Settled per provider/);
+  assert.match(html, /Check your sending wallet/);
+  assert.match(html, /Bitcoin payout<\/span><strong>Confirming/);
+  assert.match(html, /keep open until confirmed/i);
+  assert.doesNotMatch(html, /Safe to close|Claim confirmed|wallet confirmed/i);
+  assert.match(render(reported, 121000), /Bitcoin payout<\/span><strong>Checking/);
+  assert.match(render({...reported, state: 'CLAIMED', claimHeight: 1250}), /Safe to close/);
+  assert.doesNotMatch(render({...reported, direction: 'submarine', state: 'SETTLED'}), /Settled per provider/);
+});
+
 test('receiving wallets must verify receipt and manual refunds stay distinct from successful swaps', () => {
   const sub = { ...original, direction: 'submarine' as const, state: 'FUNDED', fundingHeight: 1249 };
   assert.match(render(sub), /without this tab/);

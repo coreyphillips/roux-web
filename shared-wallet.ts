@@ -80,13 +80,19 @@ export async function startSharedWallet<T extends WalletClient>(
     else if (untouched && !expired && approvals.get(id) === 'ready' && (sub || !r.payment)) action = 'confirm';
     const msat = BigInt(r.invoiceAmountMsat);
     if (msat % 1000n !== 0n) throw new PublicError('Expected a whole-satoshi invoice.');
+    const claim = !sub ? r.claim?.attempts.filter(a => a.broadcastAt !== undefined).at(-1) : undefined;
+    // The SDK checks the receipt against the payment hash. The locally
+    // generated claim secret on the top-level record is never a receipt.
+    const receipt = !sub && !r.payment?.external && r.payment?.status === 'succeeded' &&
+      r.payment.preimageHex;
     return {
       id, direction, createdAt: r.createdAt, expiresAt, refundHeight: r.refundHeight,
       state: expired ? (sub ? 'CANCELLED' : 'EXPIRED') : r.state,
       amountSat: sat(r.onchainAmountSat), invoiceSat: sat(msat / 1000n), feeSat: sat(r.totalFeeSat),
       confirmations: confirmations(direction, r.providerFundingConfirmations),
       ...(!sub && action === 'confirm' ? { routingLimitSat: routingLimit(msat / 1000n) } : {}),
-      txid: r.resolution?.txidHex ?? r.funding?.txidHex,
+      txid: r.resolution?.txidHex ?? claim?.txidHex ?? r.funding?.txidHex,
+      ...(receipt ? { lightningSettlement: 'wallet' as const } : {}),
       action,
     };
   }
