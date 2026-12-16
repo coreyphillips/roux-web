@@ -233,7 +233,9 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
         <button className="secondary" onClick={edit}>Edit swap</button>
       </> : protect || engine.unlocked ? <Recovery engine={engine} review={review} onBack={edit}/>
       : <div className="review-actions">
-        <button className="primary" onClick={() => setProtect(true)}>{saved ? 'Continue to unlock' : 'Continue to backup setup'} <ArrowRight size={18}/></button>
+        <button className="primary" disabled={saved === undefined} onClick={() => setProtect(true)}>
+          {saved === undefined ? 'Checking saved swaps…' : saved ? 'Enter recovery passphrase' : 'Set recovery passphrase'} <ArrowRight size={18}/>
+        </button>
         <button className="secondary" onClick={edit}>Edit swap</button>
       </div>}
   </section>;
