@@ -25,6 +25,9 @@ export function SwapProgress({engine, swap}: Props) {
   const depth = stale ? undefined : fundingDepth(swap, tip);
   const detail = reason(swap);
   const payout = swap.claimHeight ?? swap.refundConfirmationHeight;
+  const claimAmount = swap.direction === 'reverse' && swap.claimTxid && swap.claimFeeSat !== undefined &&
+    !swap.unknownSpend && !swap.providerRefunded && !swap.publishing &&
+    (swap.state === 'CLAIMED' || swap.state === 'CLAIM_BROADCAST') ? swap.amountSat - swap.claimFeeSat : undefined;
   const network = engine.config.network;
   const links = transactions(swap).filter(([,txid]) => transactionUrl(network, txid));
   const caution = swap.action === 'attention' || swap.unknownSpend || swap.deadline || swap.publishing;
@@ -34,6 +37,10 @@ export function SwapProgress({engine, swap}: Props) {
   }
 
   return <>
+    {claimAmount !== undefined && <div className="payout-amount">
+      <span>{swap.state === 'CLAIMED' ? 'Confirmed payout' : 'Claim amount'}</span>
+      <strong>{number(claimAmount)} sats</strong>
+    </div>}
     {detail && <p className={caution ? 'error' : 'note'} role={caution ? 'alert' : 'status'}>{detail}</p>}
     <section className="chain-status" aria-label="Swap progress">
       {swap.direction === 'reverse' && swap.claimTxid && (swap.state === 'CLAIM_BROADCAST' || swap.state === 'CLAIMED') &&
@@ -46,7 +53,7 @@ export function SwapProgress({engine, swap}: Props) {
       {swap.funded && <div className="row depth">
         <span>Funding confirmations</span>
         {depth !== undefined ? <strong aria-live="polite" className={depth >= swap.confirmations ? 'reached' : ''}>
-          {depth >= swap.confirmations && <Check size={15}/>} {number(depth)} / {swap.confirmations}
+          {depth >= swap.confirmations && <Check size={15}/>} {depth > swap.confirmations ? number(depth) + ' confirmed' : number(depth) + ' / ' + swap.confirmations}
         </strong> : <strong>{stale || done ? 'Unavailable' : 'Checking'}</strong>}
       </div>}
       {payout && <div className="row note"><span>{swap.claimHeight ? 'Claim' : 'Refund'} confirmed</span><b>Block {number(payout)}</b></div>}

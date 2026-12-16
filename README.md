@@ -17,11 +17,13 @@ Open [Swap](https://coreyphillips.github.io/roux-web/#swap). The browser app def
 * **Lightning to on-chain**. Enter the on-chain amount before the claim fee and a native SegWit or Taproot receive address. Review the Lightning total, provider fee and estimated payout. Once the contract and backup are saved, pay the Lightning invoice from your preferred wallet by scanning the QR or copying the invoice. It can show as pending while the provider funds the contract and the browser claims the bitcoin to your address.
 * **On-chain to Lightning**. Generate a fresh, fixed-amount BOLT 11 invoice in your own receiving wallet. Use whole sats and allow plenty of time for Bitcoin confirmations. Paste the invoice and supply a native SegWit or Taproot refund address you control. Once the contract and backup are saved, scan the Bitcoin QR or copy the deposit address. Send the exact amount in one output, once, with the network fee added separately. Never split, top up or repeat a deposit. The provider attempts to pay your invoice after the required confirmations.
 
-Select **Review swap** to get live fees. The app validates the address and invoice locally. **Create swap** sends the receiving invoice to the provider for on-chain to Lightning swaps. No wallet password, seed or node credentials are required. Use a new recovery passphrase, save the encrypted backup before paying, and keep the passphrase separately. Download an updated backup for each new swap. The QR is generated locally.
+Select **Review swap** to get live fees. The app validates your address and invoice locally. Check the amounts, fees and destination. **Edit swap** returns to your entries. Select **Set recovery passphrase** for your first swap in this browser. If you already have saved swaps, select **Enter recovery passphrase** to unlock them.
+
+**Create swap** sends the receiving invoice to the provider for on-chain to Lightning swaps. No wallet password, seed or node credentials are required. Use a new recovery passphrase, save the encrypted backup before paying, and keep the passphrase separately. Download an updated backup for each new swap. The QR is generated locally.
 
 ### Following a payment
 
-After paying once, choose **I sent the payment**. Roux remembers this in the encrypted vault and hides the payment instructions. This reminder does not prove payment. An older backup can predate it. Check the sending wallet before using any invoice or deposit address.
+Roux hides the payment details when you switch to another app. When you return, check your wallet. For a pending or sent payment, choose **I sent the payment** and confirm **Start monitoring**. Roux saves the reminder in the encrypted vault and hides the payment instructions. If you haven't paid, choose **I haven’t paid** and verify the payment window again. This reminder does not prove payment. An older backup can predate it. Check the sending wallet before using any invoice or deposit address.
 
 **Keep the tab open, awake and unlocked until the swap says it is safe to close.** The progress view shows the Bitcoin block height, funding confirmations and the reason for the current wait. **Check now** refreshes the chain without initiating a second payment. Selecting a transaction link shares its ID and your IP address with mempool.space. Transaction IDs are also available under **Swap details**.
 
@@ -34,7 +36,7 @@ After paying once, choose **I sent the payment**. Roux remembers this in the enc
 
 A closed or suspended tab cannot publish a claim or manage fees. Reopen the same site in the same browser profile and select **Unlock and resume saved swaps** or [History](https://coreyphillips.github.io/roux-web/#history) promptly. Unlocking checks all pending swaps and resumes monitoring. Returning to the tab or reconnecting to the internet triggers a fresh check. The site does not store your passphrase. No background service is required.
 
-If browser storage was lost, restore the latest backup and enter its passphrase in an empty profile. Stop any previous session. Backups are specific to a network and provider key. Save your provider pairing URI and network with the backup. If you used custom settings, reselect them under **Advanced** before unlocking. A stale backup can miss transactions. Check your wallet before sending any payment.
+If browser storage was lost, select **Restore from backup** in History and enter the latest backup and its passphrase in an empty profile. Stop any previous session. Backups are specific to a network and provider key. Save your provider pairing URI and network with the backup. If you used custom settings, reselect them under **Advanced** before unlocking. A stale backup can miss transactions. Check your wallet before sending any payment.
 
 **Check your own receiving wallet for Lightning settlement.** A provider claim proves knowledge of the invoice secret. Roux cannot see pending payments or the receiving wallet's balance. Use a fresh invoice only for this swap and keep its preimage private. If payment fails, wait for the displayed refund height, confirm in your wallet that the invoice is unpaid with nothing pending, then request a refund in the swap details. Refunds are manual and deduct a miner fee. Small or split deposits may be unrecoverable.
 
@@ -42,7 +44,7 @@ The default mainnet chain service is [Blockstream Esplora](https://github.com/Bl
 
 ## Choose a provider
 
-Open [Advanced](https://coreyphillips.github.io/roux-web/#connections) and expand **Network, provider and Esplora**. If recovery is unlocked, finish pending swaps before selecting **Lock recovery**. Locking pauses claims and monitoring. A swap stays tied to its original network and provider key.
+Open [Advanced](https://coreyphillips.github.io/roux-web/#connections) and select **Network, provider and Esplora**. If recovery is unlocked, finish pending swaps before selecting **Lock recovery**. Locking pauses claims and monitoring. A swap stays tied to its original network and provider key.
 
 1. Select the Bitcoin network. Paste the full Beignet pairing URI or choose a saved provider for this network. The browser supports secure WebSocket and Iroh with an HTTPS relay hint. A standard Lightning TCP address will not work.
 2. **Test connection** opens a temporary peer connection and asks for swap limits in both directions. It uses no wallet credentials and creates no swap. A successful test does not guarantee liquidity for a particular amount or check Esplora.

@@ -48,19 +48,32 @@ function range(min: bigint, max: bigint) {
     min.toLocaleString('en-US') + ' and ' + max.toLocaleString('en-US') + ' sats.');
 }
 
+export class SwapInputError extends PublicError {
+  constructor(readonly field: 'invoice' | 'address' | 'amount', message: string) { super(message); }
+}
+
+// Only whole sats with optional thousands separators. Never turn a decimal
+// comma, scientific notation or a truncated paste into a different amount.
+export function parseAmount(value: string) {
+  const text = value.trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) return NaN;
+  const amount = Number(text.replaceAll(',', ''));
+  return Number.isSafeInteger(amount) && amount > 0 && amount <= 2100000000000000 ? amount : NaN;
+}
+
 function validateInvoice(sdk: SDK, invoice: string, network: RouxNetwork) {
   let facts;
   try {
     if (!invoice || invoice.length > 16000) throw new Error();
     facts = sdk.decodeSuppliedInvoice(invoice);
   } catch {
-    throw new PublicError('Paste a valid BOLT 11 Lightning invoice.');
+    throw new SwapInputError('invoice', 'Paste a valid BOLT 11 Lightning invoice.');
   }
-  if (facts.network !== sdk.toBeignetNetwork(network)) throw new PublicError('This invoice is for another Bitcoin network.');
+  if (facts.network !== sdk.toBeignetNetwork(network)) throw new SwapInputError('invoice', 'This invoice is for another Bitcoin network.');
   if (!facts.amountMsat || facts.amountMsat % 1000n !== 0n) {
-    throw new PublicError('Use an invoice with a fixed amount in whole sats.');
+    throw new SwapInputError('invoice', 'Use an invoice with a fixed amount in whole sats.');
   }
-  if (facts.expiresAt * 1000 <= Date.now()) throw new PublicError('This invoice has expired. Create a fresh invoice.');
+  if (facts.expiresAt * 1000 <= Date.now()) throw new SwapInputError('invoice', 'This invoice has expired. Create a fresh invoice.');
   return { amount: facts.amountMsat / 1000n, expires: facts.expiresAt * 1000 };
 }
 
@@ -147,12 +160,12 @@ export function createExternalEngine(
       const { direction } = input;
       const address = input.address.trim();
       try { lib.toOutputScript(address, network); }
-      catch { throw new PublicError('Enter a native SegWit or Taproot address for ' + network + '.'); }
+      catch { throw new SwapInputError('address', 'Enter a native SegWit or Taproot address for ' + network + '.'); }
       const invoice = direction === 'submarine' ? input.invoice.trim().replace(/^lightning:/i, '') : undefined;
       const parsed = invoice === undefined ? undefined : validateInvoice(lib, invoice, network);
       const requested = direction === 'reverse' ? input.amountSat : safe(parsed!.amount);
       if (!Number.isSafeInteger(requested) || requested < 1 || requested > 2100000000000000) {
-        throw new PublicError('Enter a positive amount in whole sats.');
+        throw new SwapInputError('amount', 'Enter a positive amount in whole sats.');
       }
       await reconnect();
       const client = swaps ?? new lib.SwapClient({ network, link: link!, refuseEphemeralStorage: true });
@@ -188,7 +201,7 @@ export function createExternalEngine(
         const rate = await chain!.estimateFeeRateSatPerVb(2) ?? client.policy.defaultFeeRateSatPerVb;
         terms.claimCapSat = safe(client.policy.maxClaimFeeSat);
         terms.estimatedClaimSat = Math.min(terms.claimCapSat, Math.ceil(rate * 150));
-        if (terms.estimatedClaimSat + 546 >= requested) throw new PublicError('This amount is too small to cover the estimated claim fee.');
+        if (terms.estimatedClaimSat + 546 >= requested) throw new SwapInputError('amount', 'This amount is too small to cover the estimated claim fee.');
       }
       proposal = Object.freeze(terms);
       return proposal;

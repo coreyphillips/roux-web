@@ -1,29 +1,72 @@
-.external-form .setup {gap: 20px}
-.external-form .setup label {gap: 9px}
+.external-form .setup {gap: 21px}
+.swap-intro {color: var(--soft); margin: 7px 0 23px}
+.network-badge {display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0}
 .route {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
-  background: var(--wash); border-radius: 17px; padding: 20px 10px;
+  position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  align-items: stretch; isolation: isolate;
 }
-.route .caption {font-size: 13px; margin-bottom: 7px}
-.route .rail {font-size: 16px}
-.amount-field {position: relative; display: flex; align-items: center; min-width: 0}
-.amount-field input {font-size: 28px; font-weight: 630; letter-spacing: -1px; padding: 12px 68px 12px 14px}
-.amount-field .unit {position: absolute; right: 15px; pointer-events: none}
-.privacy {margin-top: 16px; text-align: center}
-.privacy a {color: var(--hot); font-weight: 600}
+.route-side {
+  display: flex; align-items: center; gap: 12px; border-radius: 17px;
+  min-width: 0; padding: 22px 18px;
+}
+.route-side:last-child {justify-content: flex-end; padding-right: 27px}
+.route-side:first-child {padding-left: 22px}
+.route-bolt {background: color-mix(in srgb, #8652f6 9%, var(--paper))}
+.route-btc {background: color-mix(in srgb, #ff9619 12%, var(--paper))}
+.route-side small {display: block; font-size: 13px; font-weight: 530; color: var(--soft)}
+.route-side strong {display: block; font-size: 18px; letter-spacing: -.5px; font-weight: 680}
+.route-side .coin {width: 40px; height: 40px; box-shadow: inset 0 1px 2px #ffffff45, inset 0 -2px 4px #2c130e16}
+.route-side .coin svg {width: 63%; height: 63%}
+.route-side .bitcoin svg {width: 80%; height: 80%}
+.route .switch {
+  position: absolute; place-self: center; color: var(--ink); border: 4px solid var(--paper);
+  box-shadow: 0 2px 7px #3014071a; border-radius: 50%; width: 44px; height: 44px;
+}
+.route .switch:hover {color: var(--hot); box-shadow: 0 3px 12px #30140730}
+.swap-field {display: grid; min-width: 0; gap: 7px}
+.swap-field label {font-size: 15px; font-weight: 620}
+.swap-field .error, .external-form .error {margin: 0}
+.amount-field, .paste-field {
+  display: flex; align-items: center; min-width: 0; border: 1px solid var(--input-line);
+  background: var(--paper); border-radius: 14px; padding-right: 14px; transition: border-color .15s, box-shadow .15s;
+}
+.swap-field :is(input,textarea) {width: 100%; min-width: 0; border: none; background: transparent; padding: 14px 15px}
+.swap-field :is(input,textarea):focus-visible {outline: none}
+.swap-field > div:focus-within {border-color: var(--hot); box-shadow: 0 0 0 3px var(--pale)}
+.swap-field > div:has([aria-invalid="true"]) {border-color: var(--hot)}
+.amount-field input {font-size: clamp(25px, 5vw, 32px); font-weight: 620; letter-spacing: -.9px; line-height: 1.25}
+.amount-field .unit {font-size: 16px}
+.paste-field {padding-right: 8px}
+.paste-field:has(textarea) {align-items: flex-start}
+.external-form .paste-field textarea {font: 16px/1.45 'DM Sans', sans-serif; resize: vertical}
+.paste-field button {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 650;
+  padding: 0 10px; margin: 6px 0; min-height: 36px; border-radius: 9px; background: var(--wash); color: var(--hot);
+}
+.paste-field button:hover {background: var(--pale)}
+.provider-summary {
+  display: flex; justify-content: center; align-items: center; gap: 7px; font-size: 13px;
+  font-weight: 540; color: var(--soft); margin: 12px auto -9px; width: fit-content; min-height: 36px;
+}
+.provider-summary:hover {color: var(--hot)}
+.restore-swap {width: fit-content; margin: 16px auto 0; min-height: 36px}
+@media (max-width: 540px) {
+  .route-side {flex-direction: column; gap: 7px; text-align: center}
+  .route-side:first-child, .route-side:last-child {padding: 14px 7px}
+  .route-side strong {font-size: 16px}
+  .route-side .coin {width: 32px; height: 32px}
+  .external-form .setup {gap: 17px}
+  .swap-intro {font-size: 14px; margin-bottom: 18px}
+  .swap-field .note {font-size: 13px}
+}
 .payment-box {
   background: var(--wash); border-radius: 17px; text-align: center; padding: 18px;
   display: grid; justify-items: center; gap: 12px;
 }
+.payout-amount {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; color: var(--soft)}
+.payout-amount strong {font-size: 22px; letter-spacing: -.6px; color: var(--ink)}
 .payment-box strong {font-size: 24px; font-weight: 660; letter-spacing: -.5px}
 .payment-qr {width: min(260px, 100%); height: auto; border-radius: 10px}
-.network-form {margin-top: 16px}
-@media (max-width: 400px) {
-  .route {padding: 17px 3px; gap: 2px}
-  .route .rail {font-size: 14px; gap: 5px}
-  .route .switch {width: 40px; height: 40px}
-  .route .coin {width: 22px; height: 22px}
-}
 .return-to-swaps {width: 100%}
 .chain-status {
   display: grid; gap: 13px; min-width: 0; background: var(--wash);
@@ -34,7 +77,7 @@
 }
 .depth strong, .chain-check button, .chain-links a {color: var(--hot)}
 .depth .reached {color: var(--green)}
-.depth.settlement {flex-wrap: wrap; row-gap: 4px}
+.depth {flex-wrap: wrap; row-gap: 4px}
 .chain-links {display: flex; gap: 10px 18px; flex-wrap: wrap; font-size: 13px}
 .chain-links a:hover, .chain-check button:hover {text-decoration: underline}
 .chain-check:not(:first-child) {border-top: 1px solid var(--line); padding-top: 12px}
@@ -42,8 +85,56 @@
 .chain-check time {display: block; margin-top: 2px; font-size: 12px}
 .chain-check button {font-size: 13px; min-height: 34px; padding: 0 2px}
 .chain-status .error {margin: 0}
-.close-advice {display: flex; gap: 10px; color: var(--soft); align-items: flex-start}
+.close-advice {color: var(--soft)}
 .close-advice svg {color: var(--hot); margin-top: 2px; flex: none}
 .close-advice strong {display: block; color: var(--ink); margin-bottom: 3px}
 .close-advice.safe svg, .close-advice.safe strong {color: var(--green)}
 .pending.resume-link {margin: 0 0 14px; justify-content: center}
+.review-actions {display: grid; gap: 10px}
+.review-summary {border: 1px solid var(--line); border-radius: 14px; min-width: 0; padding: 0 15px}
+.review-summary summary {display: flex; align-items: center; gap: 8px; list-style: none; font-weight: 600; padding: 14px 0; cursor: pointer; font-size: 14px}
+.review-summary summary > span {margin-right: auto}
+.review-summary summary b {font-weight: 650; font-variant-numeric: tabular-nums}
+.review-summary[open] summary svg {transform: rotate(180deg)}
+.review-summary[open] {padding-bottom: 16px}
+.review-summary[open] > * + * {margin-top: 12px}
+.quote-receipt {display: grid; border-radius: 16px; padding: 0 17px; background: var(--wash)}
+.quote-receipt .row {padding: 15px 0; flex-wrap: wrap}
+.quote-receipt .row + .row {border-top: 1px solid var(--line)}
+.quote-receipt .row span {display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 560}
+.quote-receipt b {font-variant-numeric: tabular-nums; font-size: 20px; letter-spacing: -.55px}
+.fee-summary {gap: 9px 12px}
+.notice, .close-advice {display: flex; align-items: flex-start; gap: 10px; padding: 14px; background: var(--pale); border-radius: 14px}
+.notice svg {color: var(--hot); margin-top: 2px}
+.close-advice.safe {background: color-mix(in srgb, var(--green) 9%, var(--paper))}
+.empty-history {display: grid; justify-items: center; text-align: center; gap: 12px; padding: 14px 12px 4px}
+.empty-history p {max-width: 325px; margin-bottom: 10px}
+.empty-art {display: grid; place-items: center; width: 66px; height: 66px; background: var(--pale); color: var(--hot); border-radius: 50%}
+.settings .settings-list {border-radius: 17px; border: 1px solid var(--line); min-width: 0}
+.settings-list > * + * {border-top: 1px solid var(--line)}
+.settings-back {margin: 0 0 12px}
+.setting-option {
+  width: 100%; display: grid; align-items: center; grid-template-columns: auto 1fr auto;
+  gap: 15px; padding: 16px; text-align: left; cursor: pointer; list-style: none;
+}
+.review-summary summary::-webkit-details-marker {display: none}
+.setting-option svg:first-child, .setting-option:hover b {color: var(--hot)}
+.setting-option svg:last-child, .setting-option small {color: var(--soft)}
+.setting-option b, .setting-option small {display: block; overflow-wrap: anywhere}
+.setting-option b {font-weight: 620}
+.setting-option small {font-size: 14px; margin-top: 2px}
+.settings .text-link {margin-top: 4px}
+.settings h2 {font-size: 14px; font-weight: 600; color: var(--soft); letter-spacing: 0; margin-bottom: -8px}
+@media (max-width: 500px) {
+  .setting-option {gap: 11px; padding: 14px 12px}
+  .setting-option small {font-size: 13px}
+  .empty-history {padding-inline: 0}
+  .quote-receipt {padding-inline: 12px}
+  .quote-receipt b {font-size: 17px}
+  .review-summary {padding-inline: 12px}
+  .payment-box {padding: 14px 12px; gap: 9px}
+  .payment-box .note {font-size: 13px}
+  .detail.review {gap: 14px}
+  .review .note {font-size: 13px}
+  .review .quote-receipt .row {padding-block: 12px}
+}
