@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDownUp, ArrowLeft, ArrowRight, Bitcoin, Check, ChevronDown, ChevronRight, CircleAlert,
+  ArrowDownUp, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, CircleAlert,
   Clock3, Copy, History, LoaderCircle, PencilLine, RotateCcw, ShieldCheck, Zap
 } from 'lucide-react';
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
@@ -37,7 +37,13 @@ export const title = (swap: Swap) =>
 
 export function Coin({lightning}: {lightning: boolean}) {
   return <span className={'coin ' + (lightning ? 'bolt' : 'bitcoin')}>
-    {lightning ? <Zap size={17} fill="currentColor" /> : <Bitcoin size={21} strokeWidth={2.5} />}
+    {lightning ? <Zap size={17} fill="currentColor" /> :
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+        <path fillRule="evenodd" d="M8 2h2v3h2V2h2v3c3 .2 5 1.4 5 3.8 0 1.4-.8 2.4-2 2.9
+          1.8.4 2.8 1.6 2.8 3.3 0 2.8-2.3 3.9-5.8 4v3h-2v-3h-2v3H8v-3H4.5v-2.5H6.5v-9h-2V5H8Z
+          M10 7.5v3.2h2.7c1.9 0 2.8-.5 2.8-1.6s-.9-1.6-2.8-1.6Z
+          M10 13v3.5h3c2.2 0 3.2-.5 3.2-1.75S15.2 13 13 13Z"/>
+      </svg>}
   </span>;
 }
 

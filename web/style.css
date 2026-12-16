@@ -14,7 +14,7 @@
   --wash: #f7f5f1;
   --hot: #b73e16;
   --green: #197453;
-  --key: #c63f12;
+  --key: #30251f;
   --onkey: #fffefa;
   --pale: #f9ebe2;
   --input-line: #d7d0c9;
@@ -99,7 +99,6 @@ main.narrow {max-width: 548px}
 .coin {display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: white; flex: none}
 .bolt {background: #7851d7}
 .bitcoin {background: #f39120}
-.bitcoin svg {transform: rotate(12deg)}
 .volume {margin-top: 13px; min-height: 43px}
 .amount {width: 100%; min-width: 0; padding: 0; margin: 0; font: inherit; font-size: clamp(25px, 7vw, 36px); letter-spacing: -1.6px; font-weight: 640; line-height: 1.18; background: transparent; border: none; font-variant-numeric: tabular-nums; overflow-wrap: anywhere}
 input.amount:focus-visible {outline: none}
