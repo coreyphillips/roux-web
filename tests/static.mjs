@@ -46,6 +46,9 @@ for (const mode of ['pages', 'browser']) {
     assert.match(code, /roux-vault-v1/);
     assert.ok(code.includes('providerSettlement'), 'The browser SDK reads settlement reports');
     assert.ok(code.includes('lightningSettlement'), 'The browser app shows Lightning progress');
+    for (const control of ['Saved providers', 'Test connection', 'Restore default']) {
+      assert.ok(code.includes(control), 'Missing provider control ' + control);
+    }
   });
 }
 

@@ -40,6 +40,17 @@ If browser storage was lost, restore the latest backup and enter its passphrase 
 
 The default mainnet chain service is [Blockstream Esplora](https://github.com/Blockstream/esplora/blob/master/API.md). It sees chain requests and broadcasts and is trusted for confirmation depth and chain membership. Choose a trusted alternative in **Advanced**. Mainnet uses real bitcoin. Review the [hosting considerations](#browser-wallet) before paying. The optional LND vault is separate from external swaps.
 
+## Choose a provider
+
+Open [Advanced](https://coreyphillips.github.io/roux-web/#connections) and expand **Network, provider and Esplora**. If recovery is unlocked, finish pending swaps before selecting **Lock recovery**. Locking pauses claims and monitoring. A swap stays tied to its original network and provider key.
+
+1. Select the Bitcoin network. Paste the full Beignet pairing URI or choose a saved provider for this network. The browser supports secure WebSocket and Iroh with an HTTPS relay hint. A standard Lightning TCP address will not work.
+2. **Test connection** opens a temporary peer connection and asks for swap limits in both directions. It uses no wallet credentials and creates no swap. A successful test does not guarantee liquidity for a particular amount or check Esplora.
+3. **Save provider** stores a name and pairing URI for this network. Select an entry to rename it or remove it from the list. Saved providers are also available in **Live quotes** and **LND wallet** setup.
+4. Check the Esplora URL and select **Use settings**. Roux remembers the network, provider and Esplora URL for future visits to this site. **Restore default** switches back to the public mainnet provider and Blockstream Esplora, keeping saved providers and recovery vaults intact.
+
+These preferences are stored locally in plain text. Use public endpoints without credentials and keep the original URI and network with your backup. If storage is blocked, the active settings last only for this tab. Loading preferences does not contact any provider.
+
 ## Get a live quote
 
 For quotes without entering an address, open [Advanced](https://coreyphillips.github.io/roux-web/#connections), select **Live quotes only** and click **Connect for live quotes**. Enter the on-chain amount in sats, switch direction with the arrows and expand **Provider fee** to see limits and confirmations. No wallet is needed. Use **Advanced** then **Try offline demo** for simulated swaps.
@@ -52,7 +63,7 @@ The static app runs the same swap client as Node via `roux/browser`. It talks di
 
 [GitHub advises against sensitive transactions on Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits). Other projects served from the same host [share the browser origin](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy). A CORS permission for that origin covers every project on it. For better isolation, serve a reviewed [standalone build](#standalone-browser-build) on a dedicated origin you control or use the Node app.
 
-1. Select **Advanced**, then **Connect LND wallet**. Choose the network and verify the Beignet pairing URI. Mainnet starts with the public provider used for quotes. You can replace it with your own. The provider must offer the requested swap direction and have a route to or from your node.
+1. Select **Advanced**, then **Connect LND wallet**. Choose the network and verify the Beignet pairing URI. Roux prefills the last applied provider if its network matches. You can select another saved provider or paste a URI. The provider must offer the requested swap direction and have a route to or from your node.
 2. Supply your own LND REST and trusted Esplora API base URLs. Use browser-trusted HTTPS certificates. The APIs must allow the exact web origin via CORS, including GET, POST and OPTIONS, Content-Type and the LND Grpc-Metadata-macaroon header. Origins have no path. Avoid exposing your node publicly or enabling wildcard access. Plain HTTP and WebSocket are limited to loopback on regtest. Browser mixed-content or local network protections may require a local build.
 3. Verify the LND URL. Use a short-lived, [narrowly scoped LND macaroon](https://docs.lightning.engineering/lightning-network-tools/lnd/macaroons) in hex. Never enter an admin macaroon. The adapter uses GetInfo, NewAddress, SendPaymentSync, ListPayments, AddInvoice, LookupInvoice, SendCoins and GetTransactions. It checks the node and network before spending. Only the selected LND endpoint receives the macaroon. The app keeps it in memory until you lock or close the session. Esplora sees chain queries and broadcasts. You trust it for chain membership and confirmation depth.
 4. Create a recovery vault with a unique passphrase. Review the [fees](#swaps-and-fees), then select **Review swap**. Save the encrypted backup and keep the passphrase separately. Confirm only after checking the verified terms. The approval can send a payment or broadcast a funding transaction.

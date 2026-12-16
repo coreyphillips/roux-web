@@ -1,4 +1,5 @@
 import { createExternalEngine } from './external.js';
+import { preferredConfig } from './providers.js';
 import { actions } from '../server/actions.js';
 import { createDemo } from '../server/demo.js';
 import { liquidityActions } from '../server/liquidity-actions.js';
@@ -31,12 +32,12 @@ export function session(engine: Engine = createDemo(notify)) {
 let active: ReturnType<typeof session> | undefined;
 
 export function currentSession() {
-  return active ??= session(createExternalEngine());
+  return active ??= session(createExternalEngine(preferredConfig()));
 }
 
 export async function changeSession(next: Engine | null) {
   const previous = active;
-  active = session(next ?? createExternalEngine());
+  active = session(next ?? createExternalEngine(preferredConfig()));
   notify();
   window.location.hash = 'swap';
   await previous?.close();

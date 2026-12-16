@@ -27,3 +27,22 @@
 .browser-help a { display: inline-flex; align-items: center; gap: 6px; }
 .browser-help a:hover, .monitor a:hover { text-decoration: underline; }
 .monitor { text-align: center; margin-top: 18px; }
+
+.provider-fields, .provider-edit {display: grid; gap: 12px; min-width: 0}
+.provider-fields textarea {width: 100%; overflow-wrap: anywhere; field-sizing: content; min-height: 89px; max-height: 200px}
+.provider-fields .error {margin: 0}
+.provider-actions {display: flex; flex-wrap: wrap; gap: 8px}
+.provider-actions button {flex: 1 1 auto; width: auto; min-height: 42px; padding: 9px 12px; font-size: 14px}
+.provider-actions .remove-provider {flex: 0 0 42px; color: var(--hot)}
+.provider-edit {padding: 14px; border-radius: 14px; background: var(--wash); overflow-wrap: anywhere}
+.provider-edit input {background: var(--paper)}
+.provider-feedback, .restore-default {display: flex; align-items: center; gap: 7px; font-weight: 600}
+.provider-feedback {color: var(--green)}
+.restore-default {color: var(--hot); font-size: 14px; min-height: 34px; justify-self: center}
+.restore-default:hover {text-decoration: underline}
+.provider-summary {overflow-wrap: anywhere}
+.reset-hint {text-align: center; margin-top: -8px; text-wrap: balance}
+@media (max-width: 430px) {
+  .provider-actions button {padding-inline: 6px}
+  .provider-actions button:not(.remove-provider) svg {display: none}
+}

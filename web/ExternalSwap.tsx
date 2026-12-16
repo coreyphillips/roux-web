@@ -4,10 +4,12 @@ import { QRCodeSVG } from 'qrcode.react';
 import { PublicError } from '../shared.js';
 import { LocalWalletHelp, Setup } from './BrowserConnections.js';
 import { hostedPages, networks, openedAsFile } from './browserSettings.js';
+import { ProviderFields, RestoreDefault } from './ProviderFields.js';
+import { rememberConfig, savedProviders, sessionOnly } from './providers.js';
 import { changeSession, startDemo } from './local.js';
 import { Activity, Coin, CopyValue, title } from './Swap.js';
 import {
-  createExternalEngine, defaults, finished, validateConfig,
+  createExternalEngine, defaults, finished,
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Payment, type Review, type Unlock
 } from './external.js';
 import { SwapProgress, transactions } from './SwapProgress.js';
@@ -18,6 +20,12 @@ type Props = { engine: ExternalEngine };
 const sats = (amount: number) => amount.toLocaleString('en-US') + ' sats';
 const message = (e: unknown) => e instanceof PublicError ? e.message : 'Unable to continue. Check your connection and browser storage.';
 const mainnet = (engine: ExternalEngine) => engine.config.network === 'mainnet';
+
+function providerLabel({network, provider}: ExternalConfig) {
+  const saved = savedProviders(network).find(item => item.provider === provider);
+  if (network === 'mainnet' && provider === defaults.provider) return saved?.name ?? 'Default mainnet provider';
+  return (saved?.name ?? 'Custom provider') + ' · ' + provider.slice(0, 8) + '…' + provider.slice(60, 66);
+}
 
 function Backup({ engine, saved }: Props & { saved?: () => void }) {
   const [failed, fail] = useState(false);
@@ -223,7 +231,8 @@ function Composer({ engine, saved }: Props & { saved: boolean }) {
           </button>
         </fieldset>
       </form>
-      <p className="muted note privacy">Quotes use the selected provider{reverse && ' and Esplora'}. <a href="#connections">Advanced settings</a></p>
+      <p className="muted note privacy provider-summary">{providerLabel(engine.config)} · <a href="#connections">Advanced settings</a></p>
+      {sessionOnly() && <p className="error" role="alert">Browser storage is unavailable. These settings apply only to this tab. Keep the provider URI for recovery.</p>}
     </section>
     {pending.length > 0 ? <a className="pending" href="#history"><Clock3 size={17}/>{pending.length} open {pending.length === 1 ? 'swap' : 'swaps'}</a>
       : !engine.unlocked && !saved && !file && <a href="#history" className="text-link"><History size={16}/>
@@ -357,12 +366,11 @@ function Settings({engine}: Props) {
   const [error, fail] = useState('');
   const [warn, setWarn] = useState(false);
   const pending = engine.snapshot().swaps.some(s => !finished(s));
-  async function apply(e: FormEvent) {
-    e.preventDefault();
-    if (engine.working) return;
+  async function apply(next: ExternalConfig) {
+    if (engine.working || engine.unlocked) return;
     try {
-      validateConfig(config);
-      await changeSession(createExternalEngine(config));
+      const selected = rememberConfig(next);
+      await changeSession(createExternalEngine(selected));
     } catch (err) { fail(message(err)); }
   }
   if (advanced) return <>
@@ -370,7 +378,7 @@ function Settings({engine}: Props) {
     <Setup initialWallet={advanced === 'wallet'} onChange={changeSession}/>
   </>;
   return <section className="card connections browser-connections">
-    <div className="row"><h1>Advanced settings</h1><span className="pill">{engine.config.network}</span></div>
+    <div className="row"><h1>Advanced settings</h1><span className="pill">{engine.unlocked ? engine.config.network : config.network}</span></div>
     <a href="#swap" className="back"><ArrowLeft size={16}/> Back to swaps</a>
     {engine.unlocked ? <>
       <h2>Swap recovery</h2>
@@ -385,19 +393,23 @@ function Settings({engine}: Props) {
       <h2>Swap without connecting a wallet</h2>
       <p className="muted note">The provider and relay can see your IP. Esplora reports Bitcoin confirmations and broadcasts claims and refunds. Use a service you trust.</p>
       <details className="metadata"><summary>Network, provider and Esplora</summary>
-        <form className="setup network-form" onSubmit={apply}>
+        <form className="setup network-form" autoComplete="off" onSubmit={e => { e.preventDefault(); void apply(config); }}>
           <label>Bitcoin network<select value={config.network} onChange={e => {
             const network = e.target.value as ExternalConfig['network'];
-            edit(network === 'mainnet' ? {...defaults} : { network, provider: '', chainUrl: network === 'regtest' ? '' :
+            fail('');
+            edit(network === engine.config.network ? {...engine.config} : network === 'mainnet' ? {...defaults} :
+              { network, provider: '', chainUrl: network === 'regtest' ? '' :
               'https://blockstream.info/' + network + '/api' });
           }}>{networks.map(n => <option key={n}>{n}</option>)}</select></label>
-          <label>Beignet pairing URI<textarea rows={4} required spellCheck="false" value={config.provider}
-            onChange={e => edit({...config, provider: e.target.value.trim()})}/></label>
+          <ProviderFields key={config.network} network={config.network} provider={config.provider}
+            onChange={provider => { fail(''); edit({...config, provider}); }}/>
           <label>Esplora API URL<input type="url" required value={config.chainUrl}
-            onChange={e => edit({...config, chainUrl: e.target.value.trim()})}/></label>
-          <p className="muted note">Custom settings apply to this session. Save them for recovery.</p>
+            onChange={e => { fail(''); edit({...config, chainUrl: e.target.value.trim()}); }}/></label>
+          <p className="muted note">This browser remembers the network, provider and Esplora URL you apply. Use public URLs without credentials.</p>
           <button className="primary" disabled={engine.working}>Use settings</button>
           {error && <p className="error" role="alert">{error}</p>}
+          <RestoreDefault restore={() => void apply(defaults)}/>
+          <p className="muted note reset-hint">Switch back to the mainnet provider and Blockstream Esplora. Your saved list stays intact.</p>
         </form>
       </details>
       <a href="#history" className="secondary"><History size={17}/> Resume or restore swaps</a>

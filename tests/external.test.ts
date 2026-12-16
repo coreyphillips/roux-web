@@ -5,7 +5,8 @@ import { decodeRawTransaction, Network } from 'beignet';
 import { crypto, invoice, message, swaps } from 'beignet/lightning';
 import * as sdk from 'roux/browser';
 import { mainnetProvider } from '../shared.js';
-import { createExternalEngine } from '../web/external.js';
+import { createExternalEngine, defaults, type ExternalConfig } from '../web/external.js';
+import { preferredConfig, rememberConfig, removeProvider, saveProvider } from '../web/providers.js';
 
 const config = { network: 'mainnet', provider: mainnetProvider, chainUrl: 'https://chain.invalid/api' } as const;
 const address = 'bc1qyv3jxgeryv3jxgeryv3jxgeryv3jxgere2dw55';
@@ -47,7 +48,8 @@ function fixture(t: TestContext) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key: string) => saved.get(key) ?? null,
-    setItem: (key: string, value: string) => saved.set(key, value)
+    setItem: (key: string, value: string) => saved.set(key, value),
+    removeItem: (key: string) => saved.delete(key)
   } });
   const unexpected: string[] = [];
   const network = {
@@ -169,8 +171,8 @@ function fixture(t: TestContext) {
     }
   }
   const engines: ReturnType<typeof createExternalEngine>[] = [];
-  const start = () => {
-    const engine = createExternalEngine(config, () => true, async () => ({ ...sdk, BrowserPeerLink: Peer }));
+  const start = (settings: ExternalConfig = config) => {
+    const engine = createExternalEngine(settings, () => true, async () => ({ ...sdk, BrowserPeerLink: Peer }));
     engines.push(engine);
     return engine;
   };
@@ -198,6 +200,32 @@ function browserEvents(t: TestContext) {
   }
   return { window, document };
 }
+
+test('changing, forgetting or resetting a provider leaves a locked swap recoverable with its original key', needsLocks, async t => {
+  const { start, saved, offered } = fixture(t);
+  const engine = start();
+  const review = await engine.review({ direction: 'reverse', amountSat: 100_000, address });
+  await engine.unlock({ ...access, vault: 'create' });
+  const id = await engine.create(review);
+  await engine.close();
+  const locked = new Map(saved);
+
+  const other = { ...config, provider: crypto.getPublicKey(Buffer.alloc(32, 1)).toString('hex') + '@wss://other.invalid' };
+  saveProvider({...other, name: 'Other'});
+  const second = start(rememberConfig(other));
+  assert.equal(await second.hasVault(), false);
+  await second.close();
+  removeProvider(other);
+  rememberConfig(defaults);
+  assert.deepEqual(saved, locked);
+
+  rememberConfig(config);
+  const resumed = start(preferredConfig());
+  assert.equal(await resumed.hasVault(), true);
+  await resumed.unlock({ ...access, vault: 'open' });
+  assert.equal(resumed.snapshot().swaps[0].id, id);
+  assert.equal(offered.creates, 1);
+});
 
 test('wake events join a single recovery check and stop on lock', needsLocks, async t => {
   const { start, network } = fixture(t);

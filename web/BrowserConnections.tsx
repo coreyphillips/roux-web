@@ -3,6 +3,8 @@ import { ArrowRight, Download, Lock, Radio, RotateCcw, Wallet } from 'lucide-rea
 import { mainnetProvider, PublicError, type Engine } from '../shared.js';
 import { createBrowserEngine, monitoring } from './browserEngine.js';
 import { hostedPages, networks, openedAsFile, type BrowserSettings } from './browserSettings.js';
+import { ProviderFields } from './ProviderFields.js';
+import { preferredConfig } from './providers.js';
 import './browserConnections.css';
 
 type Props = { engine: Engine; onChange: (next: Engine | null) => void };
@@ -97,9 +99,13 @@ export function LocalWalletHelp() {
 }
 
 export function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange'> & { initialWallet?: boolean }) {
+  const [preferred] = useState(preferredConfig);
   const [wallet, setWallet] = useState(initialWallet);
-  const [network, setNetwork] = useState<Network>(initialWallet ? 'regtest' : 'mainnet');
-  const [provider, setProvider] = useState(initialWallet ? '' : mainnetProvider);
+  const [network, setNetwork] = useState<Network>(initialWallet ? 'regtest' : preferred.network);
+  function initialProvider(next: Network) {
+    return next === preferred.network ? preferred.provider : next === 'mainnet' ? mainnetProvider : '';
+  }
+  const [provider, setProvider] = useState(() => initialProvider(network));
   const [slot, setSlot] = useState<Slot>('loading');
   const [restore, setRestore] = useState(false);
   const [accepted, setAccepted] = useState(false);
@@ -131,7 +137,7 @@ export function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange
   function select(nextWallet: boolean, next: Network) {
     setWallet(nextWallet);
     setNetwork(next);
-    setProvider(next === 'mainnet' ? mainnetProvider : '');
+    setProvider(initialProvider(next));
     setAccepted(false);
     setRestore(false);
     fail('');
@@ -182,7 +188,7 @@ export function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange
   return <section className="card connections browser-connections">
     <div className="row"><h1>Connections</h1><span className="pill">Browser</span></div>
     <div className="browser-modes" role="group" aria-label="Connection type">
-      <button disabled={busy} aria-pressed={!wallet} onClick={() => wallet && select(false, 'mainnet')}>
+      <button disabled={busy} aria-pressed={!wallet} onClick={() => wallet && select(false, preferred.network)}>
         <Radio size={17} /> Live quotes
       </button>
       <button disabled={busy} aria-pressed={wallet} onClick={() => !wallet && select(true, 'regtest')}>
@@ -206,13 +212,8 @@ export function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange
             {networks.map(n => <option key={n}>{n}</option>)}
           </select>
         </label>
-        <label>Beignet pairing URI
-          <textarea required rows={3} value={provider} autoCapitalize="none" spellCheck="false"
-            placeholder="Public key followed by @wss://… or @iroh:…" onChange={e => setProvider(e.target.value)} />
-        </label>
-        <p className="muted note">{provider === mainnetProvider
-          ? 'The default is the public mainnet Beignet provider from the Roux quickstart.'
-          : 'Use a secure WebSocket address or an Iroh URI with its HTTPS relay hint.'}</p>
+        <ProviderFields key={network + wallet} network={network} provider={provider} resetUri
+          onChange={uri => { fail(''); setProvider(uri); }}/>
         {wallet && <>
           {slot === 'blocked' && <p className="error" role="alert">Enable site storage and reload to use the wallet.</p>}
           {framed && <p className="error" role="alert">Open Roux Web directly in its own tab to connect a wallet.</p>}
