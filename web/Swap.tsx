@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownUp, ArrowLeft, ArrowRight, Bitcoin, Check, ChevronDown, ChevronRight, CircleAlert,
   Clock3, Copy, History, LoaderCircle, PencilLine, RotateCcw, ShieldCheck, Zap
@@ -169,16 +169,41 @@ export function Composer({connection, swaps, refresh}: {connection: Connection; 
   </>;
 }
 
-export function CopyValue({value, label}: {value: string; label: string}) {
-  const [copied, set] = useState(false);
+export function CopyValue({value, label, compactInvoice}: {value: string; label: string; compactInvoice?: boolean}) {
+  const [result, set] = useState<'copied' | 'manual'>();
+  const [expanded, expand] = useState(false);
+  const code = useRef<HTMLElement>(null);
+  const expandable = compactInvoice || value.length > 100;
+  const compact = expandable && !expanded && result !== 'manual';
+  useEffect(() => { set(undefined); expand(false); }, [value]);
+  useEffect(() => {
+    if (result === 'manual' && code.current) {
+      const range = document.createRange();
+      range.selectNodeContents(code.current);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+    if (result !== 'copied') return;
+    const timer = setTimeout(() => set(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [result]);
+
   return <div className="copy">
-    <span>{label}</span>
-    <div className="row"><code>{value}</code>
-      <button className="icon" aria-label={copied ? 'Copied' : 'Copy ' + label} onClick={async () => {
-        try { await navigator.clipboard.writeText(value); set(true); setTimeout(() => set(false), 1600); }
-        catch { set(false); }
-      }}>{copied ? <Check size={17} /> : <Copy size={17} />}</button>
+    <div className="row">
+      {compactInvoice && result !== 'manual' ? <button type="button" className="back" aria-expanded={expanded}
+        onClick={() => expand(!expanded)}>{expanded ? 'Hide invoice' : 'Show invoice'}</button> : <span>{label}</span>}
+      <button type="button" className="copy-action" aria-label={compactInvoice ? 'Copy invoice' : 'Copy ' + label} onClick={async () => {
+        try { await navigator.clipboard.writeText(value); set('copied'); }
+        catch { set('manual'); }
+      }}>{result === 'copied' ? <><Check size={15}/> Copied</> : <><Copy size={15}/> {compactInvoice ? 'Copy invoice' : 'Copy'}</>}</button>
     </div>
+    <code ref={code} hidden={compactInvoice && compact}>{compact ? value.slice(0, 28) + '…' + value.slice(-16) : value}</code>
+    {!compactInvoice && expandable && result !== 'manual' && <button className="back" type="button" aria-expanded={expanded}
+      onClick={() => expand(!expanded)}>{compact ? 'Show full value' : 'Show less'}</button>}
+    <span className={result === 'manual' ? 'error' : 'visually-hidden'} role="status">
+      {result === 'manual' ? 'Clipboard unavailable. Copy the full value manually.' : result ? label + ' copied' : ''}
+    </span>
   </div>;
 }
 
@@ -192,8 +217,8 @@ export function Activity({swaps}: {swaps: Swap[]}) {
     </div>}
     {swaps.map(s => <a className="history-row" key={s.id} href={'#swap/' + s.id}>
       <Coin lightning={s.direction === 'reverse'} />
-      <span><b>{sats(s.amountSat)}</b><small>{rail(s.direction === 'reverse')} → {rail(s.direction !== 'reverse')}</small><small>{date(s.createdAt)}</small></span>
-      <span className={s.action ? 'attention' : ''}>{title(s)}</span>
+      <span><b><span className="visually-hidden">Send </span>{sats(s.direction === 'reverse' ? s.invoiceSat : s.amountSat)}</b><small>{rail(s.direction === 'reverse')} → {rail(s.direction !== 'reverse')}</small><small>{date(s.createdAt)}</small></span>
+      <span className={s.action ? 'attention' : 'history-status'}>{title(s)}</span>
       <ChevronRight size={16} />
     </a>)}
   </section>;

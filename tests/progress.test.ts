@@ -76,6 +76,19 @@ test('a provider report keeps Bitcoin progress and the close warning visible unt
   assert.doesNotMatch(render({...reported, direction: 'submarine', state: 'SETTLED'}), /Settled per provider/);
 });
 
+test('shows the net claim output only for a published claim with a known fee', () => {
+  const claim = { ...original, state: 'CLAIM_BROADCAST', claimTxid, claimFeeSat: 210, fundingHeight: 1249 };
+  assert.match(render(claim), /Claim amount[\s\S]+99,790 sats/);
+  const done = render({ ...claim, state: 'CLAIMED', claimHeight: 1250 });
+  assert.match(done, /Confirmed payout[\s\S]+99,790 sats/);
+  assert.match(done, /2 confirmed/);
+  assert.doesNotMatch(done, /2 \/ 1/);
+  for (const patch of [{ claimFeeSat: undefined }, { claimTxid: undefined }, { publishing: true },
+    { unknownSpend: true }, { providerRefunded: true }, { state: 'EXPIRED' }]) {
+    assert.doesNotMatch(render({ ...claim, ...patch }), /Claim amount|Confirmed payout|99,790/);
+  }
+});
+
 test('receiving wallets must verify receipt and manual refunds stay distinct from successful swaps', () => {
   const sub = { ...original, direction: 'submarine' as const, state: 'FUNDED', fundingHeight: 1249 };
   assert.match(render(sub), /without this tab/);

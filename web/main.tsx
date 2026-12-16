@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownUp, ChevronDown, Droplets, History, Radio, RotateCcw, Unplug } from 'lucide-react';
+import { ArrowDownUp, ChevronDown, Droplets, History, Radio, ShieldCheck, SlidersHorizontal, RotateCcw, Unplug } from 'lucide-react';
 import type { Connection, Snapshot } from '../shared.js';
 import { BrowserConnections } from './BrowserConnections.js';
 import { currentSession, changeSession } from './local.js';
@@ -68,6 +68,7 @@ function App() {
   const sequence = useRef(0);
   const [screen, id] = hash.slice(1).split('/');
   const current = screen || 'swap';
+  const navPage = ['resume','restore'].includes(current) ? 'history' : current;
 
   const refresh = useCallback(async () => {
     const version = ++sequence.current;
@@ -130,18 +131,18 @@ function App() {
     <header className="shell"><div className="bar">
       <a href="#swap" className="brand"><img src={iconUrl} width="34" height="34" alt="" />Roux</a>
       <nav aria-label="Main">{nav.filter(item => !browser || demo || item.hash !== 'liquidity').map(({hash,label,Icon}) =>
-        <a key={hash} href={'#'+hash} aria-current={current === hash ? 'page' : undefined}>
+        <a key={hash} href={'#'+hash} aria-current={navPage === hash ? 'page' : undefined}>
           <Icon size={17} strokeWidth={2.1} />{label}
         </a>)}</nav>
       <div className="toolbar">
         <ThemePicker />
         {c && <a href="#connections" className="connection" aria-label={external ? 'Advanced settings' : 'Connections'} aria-current={current === 'connections' ? 'page' : undefined}>
-          {external ? 'Advanced' : <>
+          {external ? <><SlidersHorizontal size={16}/>Advanced</> : <>
           <span className={'led ' + (offline || !c.connected ? 'off' : demo ? 'simulated' : '')} />
           {demo && browser ? 'Connect' : <span>
             <span className="node-status">{demo ? 'Demo' : !c.connected ? 'Disconnected' : c.mode === 'wallet' ? nodes[c.node] : 'Quotes'} · </span>{c.network}
           </span>}
-          </>}<ChevronDown size={15} />
+          </>}{!external && <ChevronDown size={15} />}
         </a>}
       </div>
     </div></header>
@@ -161,10 +162,10 @@ function App() {
           <Composer key={c.mode + c.provider} connection={c} swaps={state.swaps} refresh={refresh} />}
         {browser && c.mode === 'wallet' && current !== 'connections' &&
           <p className="muted note monitor">Keep this tab open and unlocked for claims and refunds. <a href="#connections">Manage wallet</a></p>}
-        <footer><Radio size={15} />
+        {(!external || (current === 'swap' && !id)) && <footer>{external ? <ShieldCheck size={16}/> : <Radio size={15} />}
           {external ? 'No wallet connection required' : demo ? 'Offline demo · No real funds' :
             c.mode === 'quotes' ? 'Live quotes · No wallet connected' : 'Wallet mode · ' + c.network}
-        </footer>
+        </footer>}
       </>}
     </main>
   </>;

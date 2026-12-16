@@ -186,7 +186,7 @@ export function Setup({ onChange, initialWallet = false }: Pick<Props, 'onChange
   }
 
   return <section className="card connections browser-connections">
-    <div className="row"><h1>Connections</h1><span className="pill">Browser</span></div>
+    <div className="row"><h1 tabIndex={-1}>Connections</h1><span className="pill">Browser</span></div>
     <div className="browser-modes" role="group" aria-label="Connection type">
       <button disabled={busy} aria-pressed={!wallet} onClick={() => wallet && select(false, preferred.network)}>
         <Radio size={17} /> Live quotes

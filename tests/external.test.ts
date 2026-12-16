@@ -5,7 +5,7 @@ import { decodeRawTransaction, Network } from 'beignet';
 import { crypto, invoice, message, swaps } from 'beignet/lightning';
 import * as sdk from 'roux/browser';
 import { mainnetProvider } from '../shared.js';
-import { createExternalEngine, defaults, type ExternalConfig } from '../web/external.js';
+import { createExternalEngine, defaults, parseAmount, SwapInputError, type ExternalConfig } from '../web/external.js';
 import { preferredConfig, rememberConfig, removeProvider, saveProvider } from '../web/providers.js';
 
 const config = { network: 'mainnet', provider: mainnetProvider, chainUrl: 'https://chain.invalid/api' } as const;
@@ -390,6 +390,25 @@ test('reverse recovery distinguishes provider settlement from Bitcoin confirmati
   assert.equal(claimed.unknownSpend, false);
   assert.equal(network.broadcasts, 1);
   assert.equal(offered.creates, 1);
+});
+
+test('whole-sat entries accept thousands separators and reject ambiguous pastes', () => {
+  assert.equal(parseAmount('1234'), 1234);
+  assert.equal(parseAmount(' 1,234,567 '), 1234567);
+  assert.equal(parseAmount('2,100,000,000,000,000'), 2100000000000000);
+  for (const value of ['', '0', '-42', '1,2', '1.234', '1234,567', '1e4', '100 sats', '2,100,000,000,000,001']) {
+    assert.ok(Number.isNaN(parseAmount(value)), value);
+  }
+});
+
+test('field errors point to the offending input before any provider request', async t => {
+  const { start, network } = fixture(t);
+  const engine = start();
+  const field = (name: string) => (error: unknown) => error instanceof SwapInputError && error.field === name;
+  await assert.rejects(engine.review({ direction: 'reverse', amountSat: NaN, address }), field('amount'));
+  await assert.rejects(engine.review({ direction: 'reverse', amountSat: 1000, address: testnet }), field('address'));
+  await assert.rejects(engine.review({ direction: 'submarine', invoice: 'bad', address }), field('invoice'));
+  assert.equal(network.dials, 0);
 });
 
 test('external reviews validate network, invoice amount and lifetime without a wallet or vault', async t => {

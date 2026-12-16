@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, ArrowRightLeft, Clock3, Download, History, Lock, Wallet } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
+import {
+  ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Clock3, Download, FlaskConical,
+  History, KeyRound, Lock, Radio, Server, SlidersHorizontal, Wallet
+} from 'lucide-react';
+import { DirectionPicker, Destination, NetworkBadge } from './SwapFields.js';
+import { PaymentRequest } from './PaymentRequest.js';
 import { PublicError } from '../shared.js';
 import { LocalWalletHelp, Setup } from './BrowserConnections.js';
 import { hostedPages, networks, openedAsFile } from './browserSettings.js';
@@ -9,8 +13,8 @@ import { rememberConfig, savedProviders, sessionOnly } from './providers.js';
 import { changeSession, startDemo } from './local.js';
 import { Activity, Coin, CopyValue, title } from './Swap.js';
 import {
-  createExternalEngine, defaults, finished,
-  type ExternalConfig, type ExternalEngine, type ExternalSwap, type Payment, type Review, type Unlock
+  createExternalEngine, defaults, finished, SwapInputError, parseAmount,
+  type ExternalConfig, type ExternalEngine, type ExternalSwap, type Review, type Unlock
 } from './external.js';
 import { SwapProgress, transactions } from './SwapProgress.js';
 import { resumeRoute } from './progress.js';
@@ -49,6 +53,7 @@ function Backup({ engine, saved }: Props & { saved?: () => void }) {
 
 function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: () => void}) {
   const [slot, setSlot] = useState<Unlock['vault']>();
+  const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
   const password = useRef<HTMLInputElement>(null);
@@ -61,7 +66,9 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
     let active = true;
     engine.hasVault().then(saved => {
       if (active) setSlot(saved ? 'open' : review ? 'create' : 'restore');
-    }).catch(() => { if (active) fail('Enable site storage to save and recover swaps.'); });
+    }).catch(() => {
+      if (active) { setBlocked(true); fail('Enable site storage and reload to save and recover swaps.'); }
+    });
     return () => { active = false; };
   }, [engine, unlocked, review]);
 
@@ -73,12 +80,17 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
     const form = new FormData(e.currentTarget);
     const passphrase = password.current?.value ?? '';
     const repeated = repeat.current?.value;
+    if (create && passphrase !== repeated) {
+      fail('The passphrases do not match. Re-enter the confirmation.');
+      setBusy(false);
+      repeat.current?.select();
+      return;
+    }
     if (password.current) password.current.value = '';
     if (repeat.current) repeat.current.value = '';
     try {
       if (!engine.unlocked) {
         if (!slot) return;
-        if (create && passphrase !== repeated) throw new PublicError('The passphrases do not match.');
         const file = form.get('backup');
         const backup = file instanceof File ? await file.text() : undefined;
         await engine.unlock({ vault: slot, passphrase, backup, acceptMainnet: form.has('accept') });
@@ -93,7 +105,7 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
     finally { setBusy(false); }
   }
 
-  return <form onSubmit={submit} autoComplete="off" className="browser-connections">
+  return <form onSubmit={submit} autoComplete="off" className="browser-connections recovery-form">
     <fieldset disabled={busy} className="setup">
       {!unlocked && slot && <>
         <h2>{create ? 'Protect your swaps' : restore ? 'Restore from backup' : 'Unlock recovery'}</h2>
@@ -115,209 +127,166 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
         This is a fresh, unpaid invoice from my own wallet. I will use it only for this swap.
       </label>}
       {error && <p className="error" role="alert">{error}</p>}
-      {error && unlocked ? <a className="secondary" href="#history">Check swap history</a> :
+      {blocked ? null : error && unlocked ? <a className="secondary" href="#history">Check swap history</a> :
         <button className="primary" disabled={busy || (!unlocked && !slot)}>{busy ? 'Verifying…' :
-          restore ? 'Restore swaps' : review ? 'Create swap' : 'Resume swaps'} <ArrowRight size={18}/></button>}
+          !slot && !unlocked ? 'Checking saved swaps…' : restore ? 'Restore swaps' : review ? 'Create swap' : 'Resume swaps'} <ArrowRight size={18}/></button>}
       {onBack && <button type="button" className="secondary" onClick={onBack}>Edit swap</button>}
-      {create && <a href="#history" className="text-link">Restore an existing backup</a>}
+      {create && <a href="#restore" className="text-link">Restore an existing backup</a>}
     </fieldset>
   </form>;
 }
 
 function Totals({ data }: { data: Review | ExternalSwap }) {
   const reverse = data.direction === 'reverse';
-  const fee = 'estimatedClaimSat' in data ? data.estimatedClaimSat : 'claimFeeSat' in data ? data.claimFeeSat : undefined;
+  const estimated = 'estimatedClaimSat' in data;
+  const fee = estimated ? data.estimatedClaimSat : 'claimFeeSat' in data ? data.claimFeeSat : undefined;
   return <>
-    <div className="pair">
-      <div className="row"><span className="rail"><Coin lightning={reverse}/> Send {reverse ? 'Lightning' : 'on-chain'}</span>
+    <div className="quote-receipt">
+      <div className="row"><span><Coin lightning={reverse}/>You send</span>
         <b>{sats(reverse ? data.invoiceSat : data.amountSat)}</b></div>
-      <div className="row"><span className="rail"><Coin lightning={!reverse}/> {reverse ? 'On-chain lockup' : 'Receive Lightning'}</span>
-        <b>{sats(reverse ? data.amountSat : data.invoiceSat)}</b></div>
+      <div className="row"><span><Coin lightning={!reverse}/>{!reverse ? 'You receive' :
+        fee === undefined ? 'Before miner fee' : estimated ? 'Estimated payout' : 'Claim output'}</span>
+        <b>{sats(reverse ? data.amountSat - (fee ?? 0) : data.invoiceSat)}</b></div>
     </div>
-    <dl className="facts">
+    <dl className="facts fee-summary">
       <dt>Provider fee included</dt><dd>{sats(data.feeSat)}</dd>
-      {!('funded' in data && data.funded) && <><dt>Required confirmations</dt><dd>{data.confirmations}</dd></>}
       {reverse && fee !== undefined && <>
-        <dt>{'estimatedClaimSat' in data ? 'Estimated claim fee' : 'Claim fee'}</dt><dd>{sats(fee)}</dd>
-        <dt>{'estimatedClaimSat' in data ? 'Estimated payout' : 'Claim output'}</dt><dd>{sats(data.amountSat - fee)}</dd>
+        <dt>On-chain amount</dt><dd>{sats(data.amountSat)}</dd>
+        <dt>{estimated ? 'Estimated miner fee' : 'Claim fee'}</dt><dd>{sats(fee)}</dd>
       </>}
+      {!('funded' in data && data.funded) && <><dt>Funding confirmations</dt><dd>{data.confirmations}</dd></>}
     </dl>
     <p className="muted note">{reverse
-      ? 'Your wallet may charge a routing fee. The miner fee comes out of the lockup and can change up to ' + sats(data.claimCapSat!) + '.'
-      : 'Pay your Bitcoin network fee separately. The provider attempts payment after the deposit confirms.'}</p>
+      ? 'Your wallet may add a routing fee. The miner fee comes out of the on-chain amount and can reach ' + sats(data.claimCapSat!) + '.'
+      : 'Send the exact deposit in one payment. Your wallet adds the Bitcoin network fee.'}</p>
     <CopyValue label={reverse ? 'Receive address' : 'Refund address'} value={data.address}/>
   </>;
 }
 
-function Composer({ engine, saved }: Props & { saved: boolean }) {
+function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | undefined }) {
   const [reverse, flip] = useState(true);
   const [amount, setAmount] = useState('');
   const [invoice, setInvoice] = useState('');
   const [destination, setDestination] = useState('');
   const [refund, setRefund] = useState('');
   const [review, setReview] = useState<Review>();
+  const [protect, setProtect] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState('');
+  const [error, fail] = useState<{field?: string; text: string}>();
   const address = reverse ? destination : refund;
   const network = engine.config.network;
   const pending = engine.snapshot().swaps.filter(s => !finished(s));
   const file = openedAsFile();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    heading.current?.focus({preventScroll: true});
+    window.scrollTo(0, 0);
+  }, [review, protect]);
+
+  useEffect(() => {
+    if (error?.field && !busy) document.getElementById(error.field)?.focus();
+  }, [error, busy]);
+
   async function request(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (reverse && !parseAmount(amount)) {
+      fail({field: 'amount', text: 'Enter a positive amount in whole sats.'});
+      return;
+    }
     setBusy(true);
-    fail('');
+    fail(undefined);
     try {
       const result = await engine.review(reverse
-        ? { direction: 'reverse', amountSat: Number(amount.replaceAll(',', '')), address }
+        ? { direction: 'reverse', amountSat: parseAmount(amount), address }
         : { direction: 'submarine', invoice, address });
       setReview(result);
-      window.scrollTo(0, 0);
-    } catch (err) { fail(message(err)); }
-    finally { setBusy(false); }
+    } catch (err) {
+      fail({text: message(err), field: err instanceof SwapInputError ? err.field : undefined});
+    } finally { setBusy(false); }
   }
 
-  if (review) return <section className="card detail">
-    <div className="row"><h1>Review swap</h1><span className="pill">{network}</span></div>
-    <Totals data={review}/>
-    {review.invoice && <details className="metadata">
-      <summary>Receiving invoice</summary><CopyValue label="BOLT 11" value={review.invoice}/>
-    </details>}
-    <p className="muted note">Keep this tab open until the swap finishes. {review.invoice
-      ? 'If payment fails, you can request a refund after the timeout. The provider will receive this invoice.'
-      : 'Roux waits for one Bitcoin funding confirmation before claiming. Your provider can then settle Lightning while your payout confirms.'}</p>
-    {file ? <><LocalWalletHelp/><button className="secondary" onClick={() => setReview(undefined)}>Edit swap</button></>
-      : <Recovery engine={engine} review={review} onBack={() => setReview(undefined)}/>}
+  function edit() {
+    setProtect(false);
+    setReview(undefined);
+  }
+
+  if (review) return <section className="card detail review">
+    <div className="row"><h1 ref={heading} tabIndex={-1}>{protect ? 'Swap recovery' : 'Review swap'}</h1>
+      <NetworkBadge network={network}/></div>
+    {protect ? <details className="review-summary">
+      <summary><span>You send</span><b>{sats(reverse ? review.invoiceSat : review.amountSat)}</b><ChevronDown size={16}/></summary>
+      <Totals data={review}/>
+      {review.invoice && <CopyValue label="Receiving invoice" value={review.invoice}/>}
+    </details> : <>
+      <Totals data={review}/>
+      {review.invoice && <CopyValue label="Receiving invoice" value={review.invoice}/>}
+      <p className="notice note"><Clock3 size={17}/><span><strong>Keep this tab open.</strong> {review.invoice
+        ? 'The provider gets your invoice and attempts payment after confirmation. If unpaid, request a refund after the timeout.'
+        : 'Roux claims after one funding confirmation. Lightning can settle while the payout confirms.'}</span></p>
+    </>}
+    {file ? <><LocalWalletHelp/><button className="secondary" onClick={edit}>Edit swap</button></>
+      : saved === 'unavailable' && !engine.unlocked ? <>
+        <p role="alert" className="error">Enable site storage and reload to save swap keys before creating a swap.</p>
+        <button className="secondary" onClick={edit}>Edit swap</button>
+      </> : protect || engine.unlocked ? <Recovery engine={engine} review={review} onBack={edit}/>
+      : <div className="review-actions">
+        <button className="primary" onClick={() => setProtect(true)}>{saved ? 'Continue to unlock' : 'Continue to backup setup'} <ArrowRight size={18}/></button>
+        <button className="secondary" onClick={edit}>Edit swap</button>
+      </div>}
   </section>;
 
+  const addressHint = network === 'mainnet' ? 'bc1q… or bc1p…' : network === 'regtest' ? 'bcrt1…' : 'tb1…';
+  const amountError = error?.field === 'amount' ? error.text : undefined;
   return <>
-    {!engine.unlocked && saved && !file && <a className="pending resume-link" href="#resume">
+    {!engine.unlocked && saved === true && !file && <a className="pending resume-link" href="#resume">
       <History size={17}/> Unlock and resume saved swaps <ArrowRight size={16}/>
     </a>}
     <section className="card external-form">
-      <div className="row heading"><h1>Swap</h1><span className="pill">{network}</span></div>
+      <div className="row"><h1 ref={heading} tabIndex={-1}>Swap bitcoin</h1><NetworkBadge network={network}/></div>
+      <p className="swap-intro" aria-live="polite">{reverse
+        ? 'Pay a Lightning invoice to receive bitcoin on-chain.'
+        : 'Pay on-chain to receive sats over Lightning.'}</p>
       <form autoComplete="off" onSubmit={request} className="browser-connections">
         <fieldset disabled={busy} className="setup">
-          <div className="route">
-            <div><span className="caption">You send</span>
-              <span className="rail"><Coin lightning={reverse}/>{reverse ? 'Lightning' : 'On-chain'}</span></div>
-            <button type="button" className="switch" aria-label="Reverse swap direction"
-              onClick={() => {flip(!reverse); fail('');}}><ArrowRightLeft size={21}/></button>
-            <div><span className="caption">You receive</span>
-              <span className="rail"><Coin lightning={!reverse}/>{reverse ? 'On-chain' : 'Lightning'}</span></div>
-          </div>
-          {reverse ? <label>On-chain amount before miner fee
-            <span className="amount-field">
-              <input required aria-label="On-chain amount in sats" inputMode="numeric" placeholder="0" value={amount}
-                onChange={e => {if (/^(?:[0-9]{0,16}|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(e.target.value)) setAmount(e.target.value.replaceAll(',', ''));}}
-                onFocus={e => {setAmount(amount.replaceAll(',', '')); e.target.select();}}
-                onBlur={() => {if (Number(amount)) setAmount(Number(amount).toLocaleString('en-US'));}}/>
+          <DirectionPicker reverse={reverse} toggle={() => {flip(!reverse); fail(undefined);}}/>
+          {reverse ? <div className="swap-field">
+            <label htmlFor="amount">On-chain amount</label>
+            <div className="amount-field">
+              <input id="amount" aria-label="On-chain amount in sats" aria-describedby="amount-hint"
+                aria-invalid={!!amountError} required inputMode="numeric" placeholder="0" value={amount}
+                onChange={e => {fail(undefined); setAmount(e.target.value);}}
+                onFocus={e => {if (parseAmount(amount)) setAmount(amount.replaceAll(',', '')); e.target.select();}}
+                onBlur={() => {
+                  const n = Number(amount);
+                  if (/^\d+$/.test(amount) && Number.isSafeInteger(n)) setAmount(n.toLocaleString('en-US'));
+                }}/>
               <span className="unit">sats</span>
-            </span>
-          </label> : <label>Lightning invoice
-            <textarea required rows={3} spellCheck="false" value={invoice} autoCapitalize="none"
-              onChange={e => setInvoice(e.target.value)} placeholder="Paste a fixed-amount BOLT 11 invoice"/>
-            <span className="muted note">Use a fresh invoice from your wallet with time for Bitcoin confirmations.</span>
-          </label>}
-          <label>{reverse ? 'Bitcoin receive address' : 'Bitcoin refund address'}
-            <input required value={address} autoCapitalize="none" spellCheck="false"
-              placeholder={network === 'mainnet' ? 'bc1q… or bc1p…' : network === 'regtest' ? 'bcrt1…' : 'tb1…'}
-              onChange={e => (reverse ? setDestination : setRefund)(e.target.value)}/>
-            {!reverse && <span className="muted note">If the invoice goes unpaid, you can refund the deposit here after the timeout.</span>}
-          </label>
-          {error && <p role="alert" className="error">{error}</p>}
-          <button type="submit" className="primary" disabled={busy || !address.trim() || !(reverse ? amount : invoice.trim())}>
+            </div>
+            <p id="amount-hint" role={amountError ? 'alert' : undefined} className={amountError ? 'error' : 'muted note'}>
+              {amountError || 'The miner fee is deducted from this amount.'}</p>
+          </div> : <Destination key="invoice" id="invoice" label="Lightning invoice" multiline value={invoice}
+            placeholder="Fixed-amount BOLT 11 invoice" error={error?.field === 'invoice' ? error.text : undefined}
+            onChange={value => {fail(undefined); setInvoice(value);}}
+            hint="Use a fresh invoice with time for confirmation."/>}
+          <Destination key={reverse ? 'receive' : 'refund'} id="address" label={reverse ? 'Bitcoin receive address' : 'Bitcoin refund address'}
+            placeholder={addressHint} value={address} error={error?.field === 'address' ? error.text : undefined}
+            onChange={value => {fail(undefined); (reverse ? setDestination : setRefund)(value);}}
+            hint={reverse ? undefined : 'For refunds if the invoice goes unpaid.'}/>
+          {error && !error.field && <p role="alert" className="error">{error.text}</p>}
+          <button type="submit" className="primary" disabled={busy || !address.trim() || !(reverse ? amount.trim() : invoice.trim())}>
             {busy ? 'Getting live quote…' : 'Review swap'} <ArrowRight size={19}/>
           </button>
         </fieldset>
       </form>
-      <p className="muted note privacy provider-summary">{providerLabel(engine.config)} · <a href="#connections">Advanced settings</a></p>
+      <a className="provider-summary" href="#connections"><Server size={15}/>{providerLabel(engine.config)}<ChevronRight size={15}/></a>
       {sessionOnly() && <p className="error" role="alert">Browser storage is unavailable. These settings apply only to this tab. Keep the provider URI for recovery.</p>}
     </section>
     {pending.length > 0 ? <a className="pending" href="#history"><Clock3 size={17}/>{pending.length} open {pending.length === 1 ? 'swap' : 'swaps'}</a>
-      : !engine.unlocked && !saved && !file && <a href="#history" className="text-link"><History size={16}/>
+      : !engine.unlocked && saved === false && !file && <a href="#restore" className="text-link restore-swap"><History size={16}/>
         Restore a swap</a>}
-  </>;
-}
-
-function PaymentRequest({engine, swap}: Props & {swap: ExternalSwap}) {
-  const [saved, setSaved] = useState(false);
-  const [pay, setPay] = useState<Payment>();
-  const [error, fail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [now, setTime] = useState(Date.now);
-  const sent = swap.paymentSent;
-  const reverse = swap.direction === 'reverse';
-  const remaining = Math.max(0, Math.floor((swap.expiresAt - now) / 1000));
-  const id = swap.id;
-  const active = !!pay;
-  useEffect(() => {
-    const tick = setInterval(() => setTime(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
-
-  useEffect(() => {
-    if (!active) return;
-    let disposed = false;
-    const check = async () => {
-      try { await engine.payment(id); }
-      catch (e) { if (!disposed) { setPay(undefined); fail(message(e)); } }
-    };
-    const timer = setInterval(check, 30000);
-    const hide = () => { if (document.hidden) setPay(undefined); };
-    document.addEventListener('visibilitychange', hide);
-    return () => { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', hide); };
-  }, [engine, id, active]);
-
-  async function show(e: FormEvent) {
-    e.preventDefault();
-    if (!saved || busy) return;
-    setBusy(true);
-    fail('');
-    try { setPay(await engine.payment(id)); setTime(Date.now()); }
-    catch (err) { fail(message(err)); }
-    finally { setBusy(false); }
-  }
-
-  function monitor() {
-    setPay(undefined);
-    fail('');
-    try { engine.markPaymentSent(id); }
-    catch (err) { fail(message(err)); }
-    void engine.refresh().catch(() => {});
-  }
-
-  if (sent) return error ? <p className="error" role="alert">{error}</p> : null;
-  if (!remaining) return <p role="status" className="mainnet-warning">
-    The payment window has closed. Do not send again. Keep this tab open to detect funding.
-  </p>;
-
-  return <>
-    <div className="row note"><span>{reverse ? 'Lightning invoice' : 'Bitcoin deposit'}</span>
-      <span className="caption"><Clock3 size={15}/> {Math.floor(remaining / 60)}m {remaining % 60}s left</span>
-    </div>
-    {pay ? <>
-      <div className="payment-box">
-        <strong>{sats(reverse ? swap.invoiceSat : swap.amountSat)}</strong>
-        {pay.uri.length <= 2000 && <QRCodeSVG className="payment-qr" title={reverse ? 'Lightning invoice QR code' : 'Bitcoin payment QR code'}
-          size={260} marginSize={4} value={reverse ? pay.uri.toUpperCase() : pay.uri}/>}
-        <p className="note">{reverse ? 'Scan in a Lightning wallet. Payment can stay pending until the Bitcoin claim.'
-          : 'Send the exact amount once, in one output. Add your wallet’s network fee separately.'}</p>
-      </div>
-      <CopyValue label={reverse ? 'Lightning invoice' : 'Deposit address'} value={pay.value}/>
-      {!reverse && <CopyValue label="Bitcoin payment request with amount" value={pay.uri}/>}
-      <button className="primary" onClick={monitor}>I sent the payment</button>
-    </> : <>
-      <p className="muted note">Save these encrypted swap keys and your passphrase separately. Keep the network and provider URI with the backup.</p>
-      <Backup engine={engine} saved={() => setSaved(true)}/>
-      {saved && <form className="browser-connections setup" onSubmit={show}>
-        <label className="browser-consent"><input type="checkbox" required/>I saved my backup and have not sent this payment.</label>
-        <button className="primary" disabled={busy}>{busy ? 'Checking payment window…' :
-          reverse ? 'Show Lightning invoice' : 'Show deposit address'}<ArrowRight size={16}/></button>
-      </form>}
-      <button className="text-link" onClick={monitor}>Monitor a payment already sent</button>
-    </>}
-    {error && <p className="error" role="alert">{error}</p>}
   </>;
 }
 
@@ -335,11 +304,15 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
     finally { setBusy(false); }
   }
   return <section className="card detail">
-    <div className="row"><a href="#history" className="back"><ArrowLeft size={16}/> History</a><span className="pill">{engine.config.network}</span></div>
-    <h1 aria-live="polite">{title(swap)}</h1>
-    {waiting && !swap.action && !swap.deadline && <PaymentRequest engine={engine} swap={swap}/>}
+    <div className="row"><a href="#history" className="back"><ArrowLeft size={16}/> History</a><NetworkBadge network={engine.config.network}/></div>
+    {(!waiting || swap.paymentSent || swap.action || swap.deadline) && <h1 aria-live="polite">{title(swap)}</h1>}
+    {waiting && !swap.action && !swap.deadline &&
+      <PaymentRequest engine={engine} swap={swap} backup={saved => <Backup engine={engine} saved={saved}/>}/>}
     <SwapProgress swap={swap} engine={engine}/>
-    <Totals data={swap}/>
+    <details className="review-summary">
+      <summary><span>Amounts and fees</span><b>{sats(swap.direction === 'reverse' ? swap.invoiceSat : swap.amountSat)}</b><ChevronDown size={16}/></summary>
+      <Totals data={swap}/>
+    </details>
     {swap.canRefund && <form className="browser-connections setup" onSubmit={refund}>
       <h2>Refund deposit</h2>
       <p className="note">Roux cannot check your receiving wallet. A refund can race a pending payment. The miner fee is deducted from the refund and can reach {sats(swap.refundCapSat!)}.</p>
@@ -347,8 +320,8 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
       <button className="primary" disabled={busy}>{busy ? 'Checking deposit…' : 'Send refund to my address'}</button>
     </form>}
     {error && <p className="error" role="alert">{error}</p>}
-    <details className="metadata">
-      <summary>Swap details</summary>
+    <details className="review-summary">
+      <summary><span>Swap details</span><ChevronDown size={16}/></summary>
       {transactions(swap).map(([label, txid]) => <CopyValue key={label} label={label + ' transaction ID'} value={txid}/>)}
       <CopyValue label="Provider URI" value={engine.config.provider}/>
       <CopyValue label="Swap ID" value={swap.id}/>
@@ -361,7 +334,7 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
 }
 
 function Settings({engine}: Props) {
-  const [advanced, showAdvanced] = useState<'wallet' | 'quotes'>();
+  const [advanced, showAdvanced] = useState<'wallet' | 'quotes' | 'provider'>();
   const [config, edit] = useState<ExternalConfig>({...engine.config});
   const [error, fail] = useState('');
   const [warn, setWarn] = useState(false);
@@ -373,13 +346,41 @@ function Settings({engine}: Props) {
       await changeSession(createExternalEngine(selected));
     } catch (err) { fail(message(err)); }
   }
-  if (advanced) return <>
-    <a href="#connections" className="back" onClick={() => showAdvanced(undefined)}><ArrowLeft size={15}/> Advanced settings</a>
+  useEffect(() => {
+    document.querySelector<HTMLElement>('main h1')?.focus({preventScroll: true});
+    window.scrollTo(0, 0);
+  }, [advanced]);
+  if (advanced === 'provider' && !engine.unlocked) return <section className="card connections browser-connections">
+    <button className="back" onClick={() => { showAdvanced(undefined); edit({...engine.config}); fail(''); }}>
+      <ArrowLeft size={15}/> Advanced settings
+    </button>
+    <div className="row"><h1 tabIndex={-1}>Provider settings</h1><NetworkBadge network={config.network}/></div>
+    <form className="setup network-form" autoComplete="off" onSubmit={e => { e.preventDefault(); void apply(config); }}>
+      <p className="muted note">The provider and relay can see your IP. Use an Esplora service you trust for confirmations, claims and refunds.</p>
+      <label>Bitcoin network<select value={config.network} onChange={e => {
+        const network = e.target.value as ExternalConfig['network'];
+        fail('');
+        edit(network === engine.config.network ? {...engine.config} : network === 'mainnet' ? {...defaults} :
+          { network, provider: '', chainUrl: network === 'regtest' ? '' :
+          'https://blockstream.info/' + network + '/api' });
+      }}>{networks.map(n => <option key={n}>{n}</option>)}</select></label>
+      <ProviderFields key={config.network} network={config.network} provider={config.provider}
+        onChange={provider => { fail(''); edit({...config, provider}); }}/>
+      <label>Esplora API URL<input type="url" required value={config.chainUrl}
+        onChange={e => { fail(''); edit({...config, chainUrl: e.target.value.trim()}); }}/></label>
+      <p className="muted note">This browser remembers the network, provider and Esplora URL you apply. Use public URLs without credentials.</p>
+      <button className="primary" disabled={engine.working}>Use settings</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      <RestoreDefault restore={() => void apply(defaults)}/>
+      <p className="muted note reset-hint">Switch back to the mainnet provider and Blockstream Esplora. Your saved list stays intact.</p>
+    </form>
+  </section>;
+  if (advanced && !engine.unlocked) return <>
+    <a href="#connections" className="back settings-back" onClick={() => showAdvanced(undefined)}><ArrowLeft size={15}/> Advanced settings</a>
     <Setup initialWallet={advanced === 'wallet'} onChange={changeSession}/>
   </>;
-  return <section className="card connections browser-connections">
-    <div className="row"><h1>Advanced settings</h1><span className="pill">{engine.unlocked ? engine.config.network : config.network}</span></div>
-    <a href="#swap" className="back"><ArrowLeft size={16}/> Back to swaps</a>
+  return <section className="card connections browser-connections settings">
+    <div className="row"><h1 tabIndex={-1}>Advanced settings</h1><NetworkBadge network={engine.config.network}/></div>
     {engine.unlocked ? <>
       <h2>Swap recovery</h2>
       <p className="muted note">Lock recovery to change providers, networks or wallet modes.</p>
@@ -390,33 +391,25 @@ function Settings({engine}: Props) {
       <button className="secondary" disabled={engine.working} onClick={() => pending && !warn ? setWarn(true)
         : void changeSession(createExternalEngine(engine.config))}><Lock size={17}/>{warn ? 'Lock and pause monitoring' : 'Lock recovery'}</button>
     </> : <>
-      <h2>Swap without connecting a wallet</h2>
-      <p className="muted note">The provider and relay can see your IP. Esplora reports Bitcoin confirmations and broadcasts claims and refunds. Use a service you trust.</p>
-      <details className="metadata"><summary>Network, provider and Esplora</summary>
-        <form className="setup network-form" autoComplete="off" onSubmit={e => { e.preventDefault(); void apply(config); }}>
-          <label>Bitcoin network<select value={config.network} onChange={e => {
-            const network = e.target.value as ExternalConfig['network'];
-            fail('');
-            edit(network === engine.config.network ? {...engine.config} : network === 'mainnet' ? {...defaults} :
-              { network, provider: '', chainUrl: network === 'regtest' ? '' :
-              'https://blockstream.info/' + network + '/api' });
-          }}>{networks.map(n => <option key={n}>{n}</option>)}</select></label>
-          <ProviderFields key={config.network} network={config.network} provider={config.provider}
-            onChange={provider => { fail(''); edit({...config, provider}); }}/>
-          <label>Esplora API URL<input type="url" required value={config.chainUrl}
-            onChange={e => { fail(''); edit({...config, chainUrl: e.target.value.trim()}); }}/></label>
-          <p className="muted note">This browser remembers the network, provider and Esplora URL you apply. Use public URLs without credentials.</p>
-          <button className="primary" disabled={engine.working}>Use settings</button>
-          {error && <p className="error" role="alert">{error}</p>}
-          <RestoreDefault restore={() => void apply(defaults)}/>
-          <p className="muted note reset-hint">Switch back to the mainnet provider and Blockstream Esplora. Your saved list stays intact.</p>
-        </form>
-      </details>
-      <a href="#history" className="secondary"><History size={17}/> Resume or restore swaps</a>
+      <h2>Swap preferences</h2>
+      <div className="settings-list">
+        <button className="setting-option" onClick={() => showAdvanced('provider')}>
+          <SlidersHorizontal size={20}/>
+          <span><b>Network, provider and Esplora</b><small>{providerLabel(engine.config)}</small></span>
+          <ChevronRight size={17}/>
+        </button>
+        <a href="#restore" className="setting-option"><KeyRound size={20}/>
+          <span><b>Resume or restore swaps</b><small>Unlock this browser or use a backup</small></span><ChevronRight size={17}/></a>
+      </div>
       <h2>Other modes</h2>
-      <button className="secondary" onClick={() => showAdvanced('wallet')}><Wallet size={17}/> Connect LND wallet</button>
-      <button className="secondary" onClick={() => showAdvanced('quotes')}>Live quotes only</button>
-      <button className="secondary" onClick={startDemo}>Try offline demo</button>
+      <div className="settings-list">
+        <button className="setting-option" onClick={() => showAdvanced('wallet')}><Wallet size={20}/>
+          <span><b>Connect LND wallet</b><small>Pay and receive through your node</small></span><ChevronRight size={17}/></button>
+        <button className="setting-option" onClick={() => showAdvanced('quotes')}><Radio size={20}/>
+          <span><b>Live quotes only</b><small>Check fees and swap limits</small></span><ChevronRight size={17}/></button>
+        <button className="setting-option" onClick={startDemo}><FlaskConical size={20}/>
+          <span><b>Try offline demo</b><small>Practice without using real funds</small></span><ChevronRight size={17}/></button>
+      </div>
     </>}
     {import.meta.env?.MODE === 'pages' && <a className="text-link" href={import.meta.env.BASE_URL + 'roux-web.zip'} download>
       <Download size={16}/> Download standalone app</a>}
@@ -424,26 +417,47 @@ function Settings({engine}: Props) {
 }
 
 export function External({engine, screen, id}: Props & {screen: string; id?: string}) {
-  const [saved, setSaved] = useState(false);
+  const [vault, setVault] = useState<{owner: ExternalEngine; saved: boolean | 'unavailable'}>();
+  const saved = vault?.owner === engine ? vault.saved : undefined;
   useEffect(() => {
     let active = true;
-    if (!openedAsFile()) engine.hasVault().then(value => { if (active) setSaved(value); }).catch(() => {});
+    if (!openedAsFile()) engine.hasVault().then(value => {
+      if (active) setVault({owner: engine, saved: value});
+    }).catch(() => { if (active) setVault({owner: engine, saved: 'unavailable'}); });
     return () => { active = false; };
   }, [engine, engine.unlocked]);
   const {swaps} = engine.snapshot();
   if (screen === 'connections') return <Settings engine={engine}/>;
-  if (screen === 'history' || screen === 'resume' || id) {
-    if (!engine.unlocked) return <section className="card detail">
-      <div className="row"><h1>Swap history</h1><span className="pill">{engine.config.network}</span></div>
-      {openedAsFile() ? <LocalWalletHelp/> : <>
-        <p className="muted note">If you used a custom network or provider, select it in <a href="#connections">Advanced</a> first.</p>
-        <Recovery engine={engine}/>
-      </>}
-      <a className="back" href="#swap"><ArrowLeft size={15}/> Back to swaps</a>
-    </section>;
+  if (screen === 'history' || screen === 'resume' || screen === 'restore' || id) {
+    if (!engine.unlocked) {
+      const empty = screen === 'history' && !id && saved === false;
+      return <section className="card detail recovery-page">
+        <div className="row"><h1>Swap history</h1><NetworkBadge network={engine.config.network}/></div>
+        {openedAsFile() ? <LocalWalletHelp/> : saved === 'unavailable' ?
+          <p className="error" role="alert">Cannot read saved swaps. Enable browser storage and reload to check recovery.</p> :
+          saved === undefined ? <p role="status">Checking this browser…</p> :
+          empty ? <div className="empty-history">
+            <div className="empty-art"><History size={32}/></div>
+            <h2>No saved swaps here</h2>
+            <p className="muted">This browser has no swaps for the selected network and provider.</p>
+            <a className="primary" href="#swap">New swap <ArrowRight size={17}/></a>
+            <a className="secondary" href="#restore"><KeyRound size={17}/> Restore from backup</a>
+          </div> : <>
+            {id && !saved && <p role="status">No recovery keys found here. Check your provider or restore your backup.</p>}
+            <Recovery engine={engine}/>
+            <a className="back" href="#swap"><ArrowLeft size={15}/> Back to swaps</a>
+          </>}
+        {!openedAsFile() && <a className="provider-summary" href="#connections">
+          <Server size={15}/> {providerLabel(engine.config)} <ChevronRight size={15}/>
+        </a>}
+      </section>;
+    }
     const found = swaps.find(s => s.id === id);
     if (id && found) return <Detail key={id} engine={engine} swap={found}/>;
-    return <Activity swaps={swaps}/>;
+    return <>
+      {id && <p className="notice" role="status">This swap was not found. Check the original network, provider and backup.</p>}
+      <Activity swaps={swaps}/>
+    </>;
   }
   return <Composer engine={engine} saved={saved}/>;
 }
