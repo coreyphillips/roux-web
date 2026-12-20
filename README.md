@@ -55,7 +55,9 @@ Expand **How self-funding works** for guidance after an interruption. A provider
 
 If another window reserved the same coin, check the original request. Leave the coin locked and avoid a second payment even if that window closes. A missing receipt can mean that the wallet broadcast the transaction before the app closed. Reopen the original wallet, keep the ledger and backup, and check the saved request against Bitcoin Core and LND. The offline preview has no funding session to restore.
 
- LND can cancel a pending opening even though the signed Bitcoin transaction can still confirm. A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
+A signed transaction can reach a miner long after the wallet signed it. In the paired regtest, Bitcoin Core confirmed funding in the exact block where LND canceled the opening. A later restart preserved the cancellation. Check the original channel point in both Core and LND. A confirmed funding output alone cannot tell you whether LND can close the channel.
+
+A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
 ## Swap without connecting a wallet
 

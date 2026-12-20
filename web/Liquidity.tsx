@@ -129,8 +129,10 @@ export function ChannelPreview() {
       <p>Check the original request. Do not unlock the coin or start a second payment, even if the other window closed.</p>
       <p><strong>If the app closes during funding</strong></p>
       <p>Your wallet may have sent the transaction even if you saw no receipt. Reopen the original wallet and check the saved request before taking any action.</p>
+      <p><strong>If funding reaches the deadline</strong></p>
+      <p>A signed transaction can reach the network later, even if your wallet does not see it now. LND may cancel the channel while the Bitcoin transaction can still confirm.</p>
+      <p>If it confirms in the deadline block, check whether LND lists the channel as open. Keep the original request and backup if the outcome is unclear.</p>
       <p><strong>If confirmations disappear</strong></p>
-      <p>LND may cancel a pending channel. The Bitcoin transaction can still confirm later.</p>
       <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
       <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>
     </details>

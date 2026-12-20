@@ -103,7 +103,9 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /Do not unlock the coin or start a second payment/);
   assert.match(html, /even if you saw no receipt/);
   assert.match(html, /Reopen the original wallet and check the saved request/);
+  assert.match(html, /A signed transaction can reach the network later/);
   assert.match(html, /Bitcoin transaction can still confirm/);
+  assert.match(html, /deadline block, check whether LND lists the channel as open/);
   assert.match(html, /your coin or the provider’s coin/);
   assert.match(html, /chain reorganization can undo/);
   assert.match(html, /Do not pay again or broadcast an old commitment/);
