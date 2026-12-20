@@ -41,3 +41,35 @@ test('a fresh browser session starts on external mainnet swaps without network t
   assert.deepEqual(state.swaps, []);
   assert.equal(network.mock.callCount(), 0);
 });
+
+test('changeSession closes the previous session before activating the next one and can keep the current route', async t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const win = Object.assign(new EventTarget(), { location: { hash: '#connections' } });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: win });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'window', previous);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  const events: string[] = [];
+  win.addEventListener('roux-change', () => events.push('notify'));
+  const { changeSession, currentSession } = await import('../web/local.js');
+  const first = {
+    snapshot: () => ({ connection: { mode: 'external' as const, network: 'mainnet' as const, provider: '', node: 'standalone' as const, connected: false, transport: 'WebSocket' }, swaps: [] }),
+    close: async () => { events.push('close-first'); },
+    reconnect: async () => {},
+    quote: async () => { throw new Error('unused'); },
+    prepare: async () => { throw new Error('unused'); },
+    confirm: async () => { throw new Error('unused'); }
+  };
+  const second = { ...first, close: async () => { events.push('close-second'); } };
+  await changeSession(first, null);
+  events.length = 0;
+  win.location.hash = '#connections';
+  await changeSession(second, null);
+  assert.deepEqual(events, ['close-first', 'notify']);
+  assert.equal(win.location.hash, '#connections');
+  assert.equal(currentSession().engine, second);
+  await changeSession(null);
+  assert.equal(win.location.hash, 'swap');
+  await currentSession().close();
+});

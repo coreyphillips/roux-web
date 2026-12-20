@@ -5,6 +5,7 @@ import { createBrowserEngine, monitoring } from './browserEngine.js';
 import { hostedPages, networks, openedAsFile, type BrowserSettings } from './browserSettings.js';
 import { ProviderFields } from './ProviderFields.js';
 import { preferredConfig } from './providers.js';
+import { CopyValue } from './Swap.js';
 import './browserConnections.css';
 
 type Props = { engine: Engine; onChange: (next: Engine | null) => void };
@@ -63,7 +64,7 @@ function Session({ engine, onChange }: Props) {
       <dt>Transport</dt><dd>{connection.transport}</dd>
       <dt>Beignet provider</dt><dd>{connection.connected ? 'Connected' : 'Disconnected'}</dd>
     </dl>
-    <div className="copy"><span>Provider public key</span><p><code>{connection.provider}</code></p></div>
+    <CopyValue label="Provider public key" value={connection.provider} />
     {!connection.connected && <button className="secondary" onClick={reconnect} disabled={busy}>
       <RotateCcw size={16} /> Reconnect provider
     </button>}

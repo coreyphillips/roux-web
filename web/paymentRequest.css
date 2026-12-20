@@ -3,7 +3,7 @@
 .payment-request .payment-heading {flex-wrap: wrap; row-gap: 6px}
 .payment-request h1 {scroll-margin-top: 24px; font-size: clamp(22px, 4vw, 26px)}
 .payment-request .first-backup .secondary {background: var(--key); color: var(--onkey); border: 0; min-height: 48px; font-size: 16px}
-.payment-request .first-backup .secondary:hover {background: var(--hot)}
+.payment-request .first-backup .secondary:hover {background: var(--key-hover)}
 .payment-time, .payment-check {display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 14px}
 .payment-time {font-variant-numeric: tabular-nums; white-space: nowrap}
 .payment-request .text-link {margin: 0; min-height: 40px}

@@ -335,25 +335,43 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
   </section>;
 }
 
-function Settings({engine}: Props) {
+export function Settings({engine}: Props) {
   const [advanced, showAdvanced] = useState<'wallet' | 'quotes' | 'provider'>();
   const [config, edit] = useState<ExternalConfig>({...engine.config});
   const [error, fail] = useState('');
   const [warn, setWarn] = useState(false);
+  const [busy, setBusy] = useState(false);
   const pending = engine.snapshot().swaps.some(s => !finished(s));
   async function apply(next: ExternalConfig) {
-    if (engine.working || engine.unlocked) return;
+    if (engine.working || pending || busy) return;
+    setBusy(true);
+    fail('');
     try {
       const selected = rememberConfig(next);
       await changeSession(createExternalEngine(selected));
     } catch (err) { fail(message(err)); }
+    finally { setBusy(false); }
   }
+  async function lock() {
+    if (engine.working || busy) return;
+    setBusy(true);
+    fail('');
+    try {
+      await changeSession(createExternalEngine(engine.config), null);
+    } catch (err) { fail(message(err)); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => {
+    edit({...engine.config});
+    setWarn(false);
+    fail('');
+  }, [engine]);
   useEffect(() => {
     document.querySelector<HTMLElement>('main h1')?.focus({preventScroll: true});
     window.scrollTo(0, 0);
   }, [advanced]);
-  if (advanced === 'provider' && !engine.unlocked) return <section className="card connections browser-connections">
-    <button className="back" onClick={() => { showAdvanced(undefined); edit({...engine.config}); fail(''); }}>
+  if (advanced === 'provider' && !pending) return <section className="card connections browser-connections">
+    <button type="button" className="back" onClick={() => { showAdvanced(undefined); edit({...engine.config}); fail(''); }}>
       <ArrowLeft size={15}/> Advanced settings
     </button>
     <div className="row"><h1 tabIndex={-1}>Provider settings</h1><NetworkBadge network={config.network}/></div>
@@ -369,50 +387,63 @@ function Settings({engine}: Props) {
       <ProviderFields key={config.network} network={config.network} provider={config.provider}
         onChange={provider => { fail(''); edit({...config, provider}); }}/>
       <label>Esplora API URL<input type="url" required value={config.chainUrl}
+        placeholder={config.network === 'regtest' ? 'http://127.0.0.1:3002' : 'https://blockstream.info/' + (config.network === 'mainnet' ? 'api' : config.network + '/api')}
         onChange={e => { fail(''); edit({...config, chainUrl: e.target.value.trim()}); }}/></label>
-      <p className="muted note">This browser remembers the network, provider and Esplora URL you apply. Use public URLs without credentials.</p>
-      <button className="primary" disabled={engine.working}>Use settings</button>
+      <p className="muted note">{engine.unlocked
+        ? 'No active swaps are open. Applying new settings locks the current recovery session and saves these endpoints in this browser.'
+        : 'This browser remembers the network, provider and Esplora URL you apply. Use public URLs without credentials.'}</p>
+      <button className="primary" disabled={engine.working || busy}>{busy ? 'Applying…' : 'Use settings'}</button>
       {error && <p className="error" role="alert">{error}</p>}
-      <RestoreDefault restore={() => void apply(defaults)}/>
+      <RestoreDefault disabled={engine.working || busy} restore={() => void apply(defaults)}/>
       <p className="muted note reset-hint">Switch back to the mainnet provider and Blockstream Esplora. Your saved list stays intact.</p>
     </form>
   </section>;
-  if (advanced && !engine.unlocked) return <>
-    <a href="#connections" className="back settings-back" onClick={() => showAdvanced(undefined)}><ArrowLeft size={15}/> Advanced settings</a>
+  if (advanced && !pending) return <>
+    <button type="button" className="back settings-back" onClick={() => showAdvanced(undefined)}><ArrowLeft size={15}/> Advanced settings</button>
     <Setup initialWallet={advanced === 'wallet'} onChange={changeSession}/>
   </>;
   return <section className="card connections browser-connections settings">
     <div className="row"><h1 tabIndex={-1}>Advanced settings</h1><NetworkBadge network={engine.config.network}/></div>
-    {engine.unlocked ? <>
+    {pending ? <>
       <h2>Swap recovery</h2>
-      <p className="muted note">Lock recovery to change providers, networks or wallet modes.</p>
+      <p className="muted note">Active swaps are being monitored. Finish them or lock recovery to change providers, networks or wallet modes.</p>
       <CopyValue label="Provider URI" value={engine.config.provider}/>
       <CopyValue label="Esplora API" value={engine.config.chainUrl}/>
       <Backup engine={engine}/>
       {warn && <p className="mainnet-warning">Locking will pause monitoring and claims for open swaps. Resume using this network, provider and passphrase.</p>}
-      <button className="secondary" disabled={engine.working} onClick={() => pending && !warn ? setWarn(true)
-        : void changeSession(createExternalEngine(engine.config))}><Lock size={17}/>{warn ? 'Lock and pause monitoring' : 'Lock recovery'}</button>
+      <button type="button" className="secondary" disabled={engine.working || busy} onClick={() => !warn ? setWarn(true) : void lock()}>
+        <Lock size={17}/>{busy ? 'Locking…' : warn ? 'Lock and pause monitoring' : 'Lock recovery'}
+      </button>
     </> : <>
       <h2>Swap preferences</h2>
       <div className="settings-list">
-        <button className="setting-option" onClick={() => showAdvanced('provider')}>
+        <button type="button" className="setting-option" disabled={engine.working || busy} onClick={() => showAdvanced('provider')}>
           <SlidersHorizontal size={20}/>
           <span><b>Network, provider and Esplora</b><small>{providerLabel(engine.config)}</small></span>
           <ChevronRight size={17}/>
         </button>
-        <a href="#restore" className="setting-option"><KeyRound size={20}/>
-          <span><b>Resume or restore swaps</b><small>Unlock this browser or use a backup</small></span><ChevronRight size={17}/></a>
+        {!engine.unlocked && <a href="#restore" className="setting-option"><KeyRound size={20}/>
+          <span><b>Resume or restore swaps</b><small>Unlock this browser or use a backup</small></span><ChevronRight size={17}/></a>}
       </div>
+      {engine.unlocked && <>
+        <h2>Swap recovery</h2>
+        <p className="muted note">Recovery is unlocked with no active swaps. Changing network, provider or Esplora will lock this session.</p>
+        <Backup engine={engine}/>
+        <button type="button" className="secondary" disabled={engine.working || busy} onClick={() => void lock()}>
+          <Lock size={17}/>{busy ? 'Locking…' : 'Lock recovery'}
+        </button>
+      </>}
       <h2>Other modes</h2>
       <div className="settings-list">
-        <button className="setting-option" onClick={() => showAdvanced('wallet')}><Wallet size={20}/>
+        <button type="button" className="setting-option" disabled={engine.working || busy} onClick={() => showAdvanced('wallet')}><Wallet size={20}/>
           <span><b>Connect LND wallet</b><small>Pay and receive through your node</small></span><ChevronRight size={17}/></button>
-        <button className="setting-option" onClick={() => showAdvanced('quotes')}><Radio size={20}/>
+        <button type="button" className="setting-option" disabled={engine.working || busy} onClick={() => showAdvanced('quotes')}><Radio size={20}/>
           <span><b>Live quotes only</b><small>Check fees and swap limits</small></span><ChevronRight size={17}/></button>
-        <button className="setting-option" onClick={startDemo}><FlaskConical size={20}/>
+        <button type="button" className="setting-option" disabled={engine.working || busy} onClick={() => void startDemo()}><FlaskConical size={20}/>
           <span><b>Try offline demo</b><small>Practice without using real funds</small></span><ChevronRight size={17}/></button>
       </div>
     </>}
+    {error && <p className="error" role="alert">{error}</p>}
     {import.meta.env?.MODE === 'pages' && <a className="text-link" href={import.meta.env.BASE_URL + 'roux-web.zip'} download>
       <Download size={16}/> Download standalone app</a>}
   </section>;
@@ -457,8 +488,8 @@ export function External({engine, screen, id}: Props & {screen: string; id?: str
     const found = swaps.find(s => s.id === id);
     if (id && found) return <Detail key={id} engine={engine} swap={found}/>;
     return <>
-      {id && <p className="notice" role="status">This swap was not found. Check the original network, provider and backup.</p>}
-      <Activity swaps={swaps}/>
+      {id && <p className="notice swap-missing" role="status">This swap was not found. Check the original network, provider and backup.</p>}
+      <Activity swaps={swaps} badge={<NetworkBadge network={engine.config.network}/>}/>
     </>;
   }
   return <Composer engine={engine} saved={saved}/>;
