@@ -115,6 +115,9 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /144 blocks after the close/);
   assert.match(html, /Check the close and sweep separately in Bitcoin Core and LND/);
   assert.match(html, /If a signature or broadcast is uncertain, do not sign or send again/);
+  assert.match(html, /If another recovery is in progress/);
+  assert.match(html, /Stop the second attempt/);
+  assert.match(html, /Keep the wallet reservation and check the original recovery records/);
   assert.match(html, /your coin or the provider’s coin/);
   assert.match(html, /chain reorganization can undo/);
   assert.match(html, /Do not pay again or broadcast an old commitment/);

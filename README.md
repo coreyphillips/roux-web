@@ -63,6 +63,8 @@ If funding confirms but LND cancels, preserve the original node data, wallet, re
 
 A close and a sweep are two additional Bitcoin transactions. If recovery is interrupted, keep both local records and check each transaction separately. In this test the sweep can first confirm 144 blocks after the close. That delay starts from the close's confirmation block. A restart does not reset the clock. If the chain reorganizes, check the new block history before relying on the countdown. A missing reply cannot establish whether signing or publication succeeded. Never repeat an uncertain action from the preview.
 
+If two apps try to recover the same channel, stop the second attempt. Keep the wallet reservation even if the first app disappears. Check the original records for the signed close and sweep before reviewing either transaction. The local regtest uses one shared reservation file for the receiving wallet. The preview cannot coordinate independent devices or sign transactions.
+
 A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
 ## Swap without connecting a wallet

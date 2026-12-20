@@ -137,6 +137,8 @@ export function ChannelPreview() {
       <p><strong>If recovery stops midway</strong></p>
       <p>A close can confirm before the payout is spendable. In the test, the sweep that returned funds to the wallet had to wait 144 blocks after the close.</p>
       <p>Keep the original recovery records. Check the close and sweep separately in Bitcoin Core and LND. If a signature or broadcast is uncertain, do not sign or send again.</p>
+      <p><strong>If another recovery is in progress</strong></p>
+      <p>Stop the second attempt. Even if the first app closed, it may have signed or broadcast a transaction. Keep the wallet reservation and check the original recovery records.</p>
       <p><strong>If confirmations disappear</strong></p>
       <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
       <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>
