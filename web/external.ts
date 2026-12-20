@@ -2,17 +2,28 @@ import type { RouxNetwork } from 'roux';
 import type { IReverseSwapRecord, ISubmarineSwapRecord } from 'roux/browser';
 import { mainnetProvider, PublicError, type Engine, type Swap, type Terms } from '../shared.js';
 import { endpoint, openedAsFile, validateBrowserSettings } from './browserSettings.js';
+import { createResilientChain, type ResilientChain } from './esplora.js';
 
 type SDK = typeof import('roux/browser');
 type Swaps = InstanceType<SDK['SwapClient']>;
 type Peer = InstanceType<SDK['BrowserPeerLink']>;
 type Vault = import('roux/browser').BrowserVault;
-type Chain = InstanceType<SDK['EsploraChain']>;
 type ActiveSwap = import('roux/browser').ReverseSwap | import('roux/browser').SubmarineSwap;
 type RecordView = IReverseSwapRecord | ISubmarineSwapRecord;
-export type ExternalConfig = { network: RouxNetwork; chainUrl: string; provider: string };
+export type ExternalConfig = {
+  network: RouxNetwork;
+  chainUrl: string;
+  backupChainUrl?: string;
+  provider: string;
+};
+export const esploraDefaults: Record<RouxNetwork, { chainUrl: string; backupChainUrl?: string }> = {
+  mainnet: { chainUrl: 'https://mempool.space/api', backupChainUrl: 'https://blockstream.info/api' },
+  testnet: { chainUrl: 'https://mempool.space/testnet/api', backupChainUrl: 'https://blockstream.info/testnet/api' },
+  signet: { chainUrl: 'https://mempool.space/signet/api' },
+  regtest: { chainUrl: '' }
+};
 export const defaults: ExternalConfig = {
-  network: 'mainnet', provider: mainnetProvider, chainUrl: 'https://blockstream.info/api'
+  network: 'mainnet', provider: mainnetProvider, ...esploraDefaults.mainnet
 };
 export type SwapInput = { address: string } & (
   { direction: 'reverse'; amountSat: number } | { direction: 'submarine'; invoice: string }
@@ -36,6 +47,9 @@ const paymentSentKey = 'roux-web:payment-sent';
 export function validateConfig(config: ExternalConfig) {
   validateBrowserSettings({ ...config, mode: 'quotes' });
   endpoint(config.chainUrl, 'Esplora', 'https:', config.network === 'regtest');
+  if (config.backupChainUrl) {
+    endpoint(config.backupChainUrl, 'Backup Esplora', 'https:', config.network === 'regtest');
+  }
 }
 
 function safe(value: bigint) {
@@ -93,20 +107,21 @@ export function createExternalEngine(
   notify: () => void = () => window.dispatchEvent(new Event('roux-change')),
   load: () => Promise<SDK> = () => import('roux/browser')
 ) {
-  const { provider, network, chainUrl } = config;
+  const { provider, network, chainUrl, backupChainUrl } = config;
   const pubkey = provider.split('@')[0].toLowerCase();
   const binding = { network, provider: pubkey };
   let sdk: SDK | undefined;
   let link: Peer | undefined;
   let peerKey: Uint8Array | undefined;
   let vault: Vault | undefined;
-  let chain: Chain | undefined;
+  let chain: ResilientChain | undefined;
   let swaps: Swaps | undefined;
   let closing = false;
   let busy: Promise<unknown> | undefined;
   let proposal: Review | undefined;
   let reconnectTimer: ReturnType<typeof setInterval> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let retryFailures = 0;
   let restoring: Promise<void> | undefined;
   let dial: Promise<void> | undefined;
   let tip: number | undefined;
@@ -134,10 +149,20 @@ export function createExternalEngine(
   }
 
   async function init() {
-    validateConfig({ network, provider, chainUrl });
+    validateConfig({ network, provider, chainUrl, backupChainUrl });
     sdk ??= await load();
     if (closing) throw new PublicError('Session closed.');
-    chain ??= new sdk.EsploraChain(chainUrl, network);
+    chain ??= createResilientChain(
+      sdk.EsploraChain,
+      backupChainUrl ? [chainUrl, backupChainUrl] : [chainUrl],
+      network,
+      {
+        onHeight(height) {
+          tip = height;
+          heightUpdatedAt = Date.now();
+        }
+      }
+    );
     return sdk;
   }
 
@@ -274,7 +299,8 @@ export function createExternalEngine(
     };
   }
 
-  function sampleHeight() {
+  function sampleHeight(force = false) {
+    if (force) chain?.invalidateHeight();
     return heightRead ??= chain!.currentHeight().then(height => {
       if (height < 1 || !Number.isSafeInteger(height)) throw new Error();
       tip = height;
@@ -287,13 +313,17 @@ export function createExternalEngine(
 
   function retryRecovery() {
     if (closing || !swaps || retry) return;
-    retry = setTimeout(wake, swaps.policy.chainPollMs);
+    const delay = swaps.policy.chainPollMs * Math.pow(2, Math.min(retryFailures, 3));
+    retryFailures = Math.min(retryFailures + 1, 3);
+    retry = setTimeout(wake, delay);
   }
 
   function changed() {
     if (closing) return;
     notify();
-    if (!restoring) void sampleHeight();
+    if (!restoring && (tip === undefined || !heightUpdatedAt || Date.now() - heightUpdatedAt > 10_000)) {
+      void sampleHeight();
+    }
   }
 
   function failed(id: string) {
@@ -322,6 +352,7 @@ export function createExternalEngine(
   async function reconcile(client: Swaps) {
     clearTimeout(retry);
     retry = undefined;
+    chain?.invalidateHeight();
     void reconnect().catch(() => {}); // Chain recovery also works without a peer.
     const [reverse, submarine] = await Promise.allSettled([
       client.reverse.resume(), client.submarine.resume(), sampleHeight()
@@ -347,6 +378,7 @@ export function createExternalEngine(
         retryRecovery();
         throw new PublicError('Could not verify all swaps. Roux will retry. Do not pay again.');
       }
+      retryFailures = 0;
     }).finally(() => {
       restoring = undefined;
       if (!closing) notify();
@@ -393,6 +425,7 @@ export function createExternalEngine(
         link = new lib.BrowserPeerLink({ network, privateKey: peerKey });
         swaps = new lib.SwapClient({
           network, link, storage: opened, chain,
+          policy: { chainPollMs: network === 'regtest' ? 15_000 : 30_000 },
           log(action, data) {
             // Never forward raw peer, wallet or chain errors to the UI.
             if (action === 'swap_tick_failed' && typeof data.swapId === 'string') failed(data.swapId);
@@ -408,8 +441,11 @@ export function createExternalEngine(
         if (typeof document !== 'undefined') document.addEventListener('visibilitychange', visible);
         reconnectTimer = setInterval(() => {
           if (closing || restoring) return;
+          if (typeof document !== 'undefined' && document.hidden) return;
           void reconnect().catch(() => {});
-          void sampleHeight();
+          if (snapshot().swaps.some(s => !finished(s)) && (!heightUpdatedAt || Date.now() - heightUpdatedAt >= 55_000)) {
+            void sampleHeight(true);
+          }
         }, 60_000);
         // A temporarily unavailable chain must not lock out a recovered swap.
         await refresh().catch(error => { if (recoveryFailed) throw error; });
@@ -480,6 +516,7 @@ export function createExternalEngine(
         return { value: r.htlcAddress, uri: bitcoinUri(r.htlcAddress, safe(BigInt(r.onchainAmountSat))) };
       }
       await rev!.tick();
+      chain.invalidateHeight();
       const height = await chain.currentHeight();
       const r = rev!.record();
       if (sent.has(id) || !r.payment?.external || r.payment.fundingSeen || r.funding || r.state !== 'PAYING' || Date.now() >= r.invoiceExpiresAt * 1000 ||
@@ -496,7 +533,7 @@ export function createExternalEngine(
         throw new PublicError('Confirm the invoice is unpaid with no payment pending.');
       }
       await swap.tick();
-      await sampleHeight();
+      await sampleHeight(true);
       if (!view(swap.record()).canRefund) throw new PublicError('This deposit is not eligible for a refund.');
       await swap.refund({ allowUnknownInvoice: true });
     }, 'Unable to verify or broadcast the refund. Check history and the Bitcoin network before retrying.');
@@ -539,7 +576,7 @@ export function createExternalEngine(
 
   const engine = {
     snapshot, close, reconnect, refresh, quote: blocked, prepare: blocked, confirm: blocked,
-    config: Object.freeze({network, provider, chainUrl}), review, unlock, create, backup, payment, markPaymentSent, refund,
+    config: Object.freeze({network, provider, chainUrl, ...(backupChainUrl ? { backupChainUrl } : {})}), review, unlock, create, backup, payment, markPaymentSent, refund,
     get unlocked() { return !!vault && !closing; },
     get working() { return !!busy; },
     get currentHeight() { return tip; },

@@ -8,6 +8,25 @@ type WalletConfig = Extract<BrowserSettings, { mode: 'wallet' }>;
 async function unlock(sdk: BrowserSDK, settings: WalletConfig, provider: string) {
   const { network, lndUrl, chainUrl, passphrase, macaroonHex } = settings;
   const chain = new sdk.EsploraChain(chainUrl, network);
+  if (typeof chain.currentHeight === 'function') {
+    const fetchHeight = chain.currentHeight.bind(chain);
+    let cachedHeight: number | undefined;
+    let cachedAt = 0;
+    let inFlight: Promise<number> | undefined;
+    chain.currentHeight = () => {
+      if (cachedHeight !== undefined && Date.now() - cachedAt < 5_000) return Promise.resolve(cachedHeight);
+      if (inFlight) return inFlight;
+      const pending = fetchHeight().then(height => {
+        cachedHeight = height;
+        cachedAt = Date.now();
+        return height;
+      }).finally(() => {
+        if (inFlight === pending) inFlight = undefined;
+      });
+      inFlight = pending;
+      return pending;
+    };
+  }
   let wallet: InstanceType<BrowserSDK['BrowserLndWallet']> | undefined;
   try {
     await chain.verifyNetwork();
@@ -77,7 +96,8 @@ async function start(
     swaps = new sdk.SwapClient({
       link: transport, network, storage: session?.vault, chain: session?.chain,
       payer: session?.wallet, invoiceSource: session?.wallet, funder: session?.wallet,
-      refuseEphemeralStorage: !session
+      refuseEphemeralStorage: !session,
+      policy: { chainPollMs: network === 'regtest' ? 15_000 : 30_000 }
     });
     const client = {
       swaps,
