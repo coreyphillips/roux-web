@@ -35,12 +35,14 @@ export function currentSession() {
   return active ??= session(createExternalEngine(preferredConfig()));
 }
 
-export async function changeSession(next: Engine | null) {
+export async function changeSession(next: Engine | null, hash: string | null = 'swap') {
   const previous = active;
-  active = session(next ?? createExternalEngine(preferredConfig()));
-  notify();
-  window.location.hash = 'swap';
-  await previous?.close();
+  try { await previous?.close(); }
+  finally {
+    active = session(next ?? createExternalEngine(preferredConfig()));
+    notify();
+    if (hash !== null) window.location.hash = hash;
+  }
 }
 
 export function startDemo() {

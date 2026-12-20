@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDownUp, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, CircleAlert,
-  Clock3, Copy, History, LoaderCircle, PencilLine, RotateCcw, ShieldCheck, Zap
+  Clock3, Copy, History, LoaderCircle, PencilLine, RotateCcw, ShieldCheck
 } from 'lucide-react';
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
 import { BackupButton } from './BrowserConnections.js';
@@ -37,12 +37,13 @@ export const title = (swap: Swap) =>
 
 export function Coin({lightning}: {lightning: boolean}) {
   return <span className={'coin ' + (lightning ? 'bolt' : 'bitcoin')}>
-    {lightning ? <Zap size={17} fill="currentColor" /> :
-      <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
-        <path fillRule="evenodd" d="M8 2h2v3h2V2h2v3c3 .2 5 1.4 5 3.8 0 1.4-.8 2.4-2 2.9
-          1.8.4 2.8 1.6 2.8 3.3 0 2.8-2.3 3.9-5.8 4v3h-2v-3h-2v3H8v-3H4.5v-2.5H6.5v-9h-2V5H8Z
-          M10 7.5v3.2h2.7c1.9 0 2.8-.5 2.8-1.6s-.9-1.6-2.8-1.6Z
-          M10 13v3.5h3c2.2 0 3.2-.5 3.2-1.75S15.2 13 13 13Z"/>
+    {lightning ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M13.6 2.3 5.3 13.1c-.35.46-.02 1.15.56 1.15h4.95l-1.15 7.2c-.1.64.72 1.02 1.12.5l8.3-10.8c.35-.46.02-1.15-.56-1.15h-4.95l1.15-7.2c.1-.64-.72-1.02-1.12-.5Z"/>
+      </svg> :
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <g transform="rotate(14 12 12)">
+          <path fillRule="evenodd" d="M8.9 2.3h1.95v2.75h1.55V2.3h1.95v2.82c2.45.22 4.1 1.32 4.1 3.43 0 1.38-.75 2.36-2.05 2.84 1.85.42 2.9 1.58 2.9 3.36 0 2.6-2.05 3.85-4.95 4.08v2.87h-1.95v-2.8h-1.55v2.8H8.9v-2.8H5.65v-2.1h1.55V7.15H5.65v-2.1H8.9ZM10.1 7.25v3.35h2.45c1.7 0 2.65-.52 2.65-1.68s-.95-1.67-2.65-1.67Zm0 5.4v3.85h2.85c1.95 0 3.05-.6 3.05-1.93s-1.1-1.92-3.05-1.92Z"/>
+        </g>
       </svg>}
   </span>;
 }
@@ -213,9 +214,9 @@ export function CopyValue({value, label, compactInvoice}: {value: string; label:
   </div>;
 }
 
-export function Activity({swaps}: {swaps: Swap[]}) {
+export function Activity({swaps, badge}: {swaps: Swap[]; badge?: ReactNode}) {
   return <section className="card activity">
-    <h1>Swap history</h1>
+    <div className="row heading"><h1>Swap history</h1>{badge}</div>
     {!swaps.length && <div className="empty">
       <History size={32} /><h2>No swaps yet</h2>
       <p className="muted">Prepared and completed swaps will appear here.</p>

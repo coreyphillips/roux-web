@@ -126,8 +126,8 @@ export function ProviderFields({network, provider, onChange, resetUri}: Props) {
   </div>;
 }
 
-export function RestoreDefault({restore}: {restore: () => void}) {
-  return <button type="button" className="restore-default" onClick={restore}>
+export function RestoreDefault({restore, disabled}: {restore: () => void; disabled?: boolean}) {
+  return <button type="button" className="restore-default" disabled={disabled} onClick={restore}>
     <RotateCcw size={15}/> Restore default
   </button>;
 }
