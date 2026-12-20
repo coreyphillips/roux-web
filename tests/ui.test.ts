@@ -97,6 +97,8 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /98,500 sats/);
   assert.match(html, /cannot verify a node or send funds/);
   assert.match(html, /force-close/);
+  assert.match(html, /The provider may already have signed/);
+  assert.match(html, /A disconnect does not cancel the opening/);
   assert.match(html, /another window has reserved this coin/);
   assert.match(html, /Do not unlock the coin or start a second payment/);
   assert.match(html, /even if you saw no receipt/);

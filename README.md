@@ -51,7 +51,9 @@ Choose **Advanced**, then **Try offline demo**. Under **Liquidity**, choose **Ch
 
 The preview checks input format locally. It never contacts the node, creates a payment request or moves funds. The [Roux regtest](https://github.com/coreyphillips/roux/pull/10) uses an independent Bitcoin Core wallet and LND under the same owner. A node ID alone cannot verify the channel balance. **Direct funding** remains the separate flow for paying an existing Beignet request.
 
-Expand **How self-funding works** for guidance after an interruption. If another window reserved the same coin, check the original request. Leave the coin locked and avoid a second payment even if that window closes. A missing receipt can mean that the wallet broadcast the transaction before the app closed. Reopen the original wallet, keep the ledger and backup, and check the saved request against Bitcoin Core and LND. The offline preview has no funding session to restore.
+Expand **How self-funding works** for guidance after an interruption. A provider can disconnect after signing its input. Keep the original request and check the payer wallet and LND. A disconnect alone cannot tell you whether the transaction can still confirm.
+
+If another window reserved the same coin, check the original request. Leave the coin locked and avoid a second payment even if that window closes. A missing receipt can mean that the wallet broadcast the transaction before the app closed. Reopen the original wallet, keep the ledger and backup, and check the saved request against Bitcoin Core and LND. The offline preview has no funding session to restore.
 
  LND can cancel a pending opening even though the signed Bitcoin transaction can still confirm. A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
