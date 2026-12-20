@@ -121,8 +121,10 @@ export function ChannelPreview() {
       </div>}
     <details>
       <summary>How self-funding works</summary>
-      <p>The provider signs its contribution first. Your local app checks the pending channel and signed balance with LND, then checks both coins and the fee with Bitcoin Core.</p>
-      <p>Your wallet signs last and broadcasts. If the provider goes offline after signing, you may need to force-close the confirmed channel and wait for the on-chain payout. Closing and sweeping cost extra.</p>
+      <p>The provider signs its contribution first. Your local app checks both coins and the fee with Bitcoin Core, verifies the pending balance with LND and saves a channel backup.</p>
+      <p>Your wallet signs last and broadcasts. If the provider disconnects after the channel opens, you may need to force-close and wait for the on-chain payout. Closing and sweeping cost extra.</p>
+      <p><strong>If funding takes too long</strong></p>
+      <p>LND may cancel a pending channel. The Bitcoin transaction can still confirm later. Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>
     </details>
   </>;
 }

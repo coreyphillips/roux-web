@@ -97,5 +97,7 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /98,500 sats/);
   assert.match(html, /cannot verify a node or send funds/);
   assert.match(html, /force-close/);
+  assert.match(html, /Bitcoin transaction can still confirm/);
+  assert.match(html, /Do not pay again or broadcast an old commitment/);
   assert.doesNotMatch(html, /<form|<button|bitcoin:|bgnq=/);
 });
