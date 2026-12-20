@@ -13,7 +13,7 @@ import { rememberConfig, savedProviders, sessionOnly } from './providers.js';
 import { changeSession, startDemo } from './local.js';
 import { Activity, Coin, CopyValue, title } from './Swap.js';
 import {
-  createExternalEngine, defaults, finished, SwapInputError, parseAmount,
+  createExternalEngine, defaults, esploraDefaults, finished, SwapInputError, parseAmount,
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Review, type Unlock
 } from './external.js';
 import { SwapProgress, transactions } from './SwapProgress.js';
@@ -381,21 +381,27 @@ export function Settings({engine}: Props) {
         const network = e.target.value as ExternalConfig['network'];
         fail('');
         edit(network === engine.config.network ? {...engine.config} : network === 'mainnet' ? {...defaults} :
-          { network, provider: '', chainUrl: network === 'regtest' ? '' :
-          'https://blockstream.info/' + network + '/api' });
+          { network, provider: '', ...esploraDefaults[network] });
       }}>{networks.map(n => <option key={n}>{n}</option>)}</select></label>
       <ProviderFields key={config.network} network={config.network} provider={config.provider}
         onChange={provider => { fail(''); edit({...config, provider}); }}/>
       <label>Esplora API URL<input type="url" required value={config.chainUrl}
-        placeholder={config.network === 'regtest' ? 'http://127.0.0.1:3002' : 'https://blockstream.info/' + (config.network === 'mainnet' ? 'api' : config.network + '/api')}
+        placeholder={esploraDefaults[config.network].chainUrl || 'http://127.0.0.1:3002'}
         onChange={e => { fail(''); edit({...config, chainUrl: e.target.value.trim()}); }}/></label>
+      <label>Backup Esplora API URL (optional)<input type="url" value={config.backupChainUrl ?? ''}
+        placeholder={esploraDefaults[config.network].backupChainUrl || 'Optional failover Esplora URL'}
+        onChange={e => {
+          fail('');
+          const backup = e.target.value.trim();
+          edit({...config, backupChainUrl: backup || undefined});
+        }}/></label>
       <p className="muted note">{engine.unlocked
         ? 'No active swaps are open. Applying new settings locks the current recovery session and saves these endpoints in this browser.'
-        : 'This browser remembers the network, provider and Esplora URL you apply. Use public URLs without credentials.'}</p>
+        : 'Used automatically if the primary Esplora rate-limits or is unavailable. This browser remembers the endpoints you apply. Use public URLs without credentials.'}</p>
       <button className="primary" disabled={engine.working || busy}>{busy ? 'Applying…' : 'Use settings'}</button>
       {error && <p className="error" role="alert">{error}</p>}
       <RestoreDefault disabled={engine.working || busy} restore={() => void apply(defaults)}/>
-      <p className="muted note reset-hint">Switch back to the mainnet provider and Blockstream Esplora. Your saved list stays intact.</p>
+      <p className="muted note reset-hint">Switch back to the mainnet provider, mempool.space Esplora and Blockstream backup. Your saved list stays intact.</p>
     </form>
   </section>;
   if (advanced && !pending) return <>
@@ -409,6 +415,7 @@ export function Settings({engine}: Props) {
       <p className="muted note">Active swaps are being monitored. Finish them or lock recovery to change providers, networks or wallet modes.</p>
       <CopyValue label="Provider URI" value={engine.config.provider}/>
       <CopyValue label="Esplora API" value={engine.config.chainUrl}/>
+      {engine.config.backupChainUrl && <CopyValue label="Backup Esplora API" value={engine.config.backupChainUrl}/>}
       <Backup engine={engine}/>
       {warn && <p className="mainnet-warning">Locking will pause monitoring and claims for open swaps. Resume using this network, provider and passphrase.</p>}
       <button type="button" className="secondary" disabled={engine.working || busy} onClick={() => !warn ? setWarn(true) : void lock()}>

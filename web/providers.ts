@@ -24,9 +24,18 @@ function endpoint({network, provider}: Provider): Provider {
 }
 
 function settings(value: ExternalConfig): ExternalConfig {
-  const {chainUrl} = value;
+  const {chainUrl, backupChainUrl} = value;
   if (typeof chainUrl !== 'string' || chainUrl.length > 2048) throw new PublicError('Check the Esplora URL.');
-  const config = {...endpoint(value), chainUrl};
+  if (backupChainUrl !== undefined && (typeof backupChainUrl !== 'string' || backupChainUrl.length > 2048)) {
+    throw new PublicError('Check the backup Esplora URL.');
+  }
+  const primary = chainUrl.trim();
+  const backup = backupChainUrl?.trim();
+  const config: ExternalConfig = {
+    ...endpoint(value),
+    chainUrl: primary,
+    ...(backup && backup !== primary ? { backupChainUrl: backup } : {})
+  };
   validateConfig(config);
   return config;
 }
@@ -47,7 +56,8 @@ export function sessionOnly() {
 export function rememberConfig(value: ExternalConfig): ExternalConfig {
   const config = settings(value);
   try {
-    if (config.network === defaults.network && config.provider === defaults.provider && config.chainUrl === defaults.chainUrl) {
+    if (config.network === defaults.network && config.provider === defaults.provider &&
+        config.chainUrl === defaults.chainUrl && config.backupChainUrl === defaults.backupChainUrl) {
       localStorage.removeItem(preferenceKey);
     } else {
       localStorage.setItem(preferenceKey, JSON.stringify(config));

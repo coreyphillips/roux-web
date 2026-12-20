@@ -72,6 +72,12 @@ test('invalid endpoints never overwrite trusted settings and corrupt storage can
     assert.throws(() => saveProvider({...named, provider}));
   }
   assert.throws(() => rememberConfig({...custom, chainUrl: 'https://chain.invalid/?sensitive'}));
+  assert.throws(() => rememberConfig({...custom, backupChainUrl: 'https://backup.invalid/?sensitive'}));
+  assert.deepEqual(preferredConfig(), custom);
+  const withBackup = {...custom, backupChainUrl: 'https://backup.invalid/api'};
+  assert.deepEqual(rememberConfig(withBackup), withBackup);
+  assert.deepEqual(preferredConfig(), withBackup);
+  assert.deepEqual(rememberConfig({...custom, backupChainUrl: custom.chainUrl}), custom);
   assert.deepEqual(preferredConfig(), custom);
   const preference = [...map.keys()][0];
   for (const broken of ['bad data', 'null', JSON.stringify({...custom, provider: 'invalid'}), JSON.stringify({...custom, network: 'other'})]) {
