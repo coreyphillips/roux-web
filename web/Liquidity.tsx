@@ -134,6 +134,9 @@ export function ChannelPreview() {
       <p><strong>If funding reaches the deadline</strong></p>
       <p>A signed transaction can reach the network later, even if your wallet does not see it now. LND may cancel the channel while the Bitcoin transaction can still confirm.</p>
       <p>If it confirms in the deadline block, check whether LND lists the channel as open. If LND canceled it, keep the original wallet, node data, request and backup. This preview cannot recover funds.</p>
+      <p><strong>If recovery stops midway</strong></p>
+      <p>A close can confirm before the payout is spendable. In the test, the sweep that returned funds to the wallet had to wait 144 blocks after the close.</p>
+      <p>Keep the original recovery records. Check the close and sweep separately in Bitcoin Core and LND. If a signature or broadcast is uncertain, do not sign or send again.</p>
       <p><strong>If confirmations disappear</strong></p>
       <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
       <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>

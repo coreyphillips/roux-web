@@ -61,6 +61,8 @@ A signed transaction can reach a miner long after the wallet signed it. In the p
 
 If funding confirms but LND cancels, preserve the original node data, wallet, request and backup. Never upload them to a provider. The recovery experiment depends on the intact history of an isolated test node. An old commitment can put your balance at risk if the channel ever updated. The preview has no recovery controls.
 
+A close and a sweep are two additional Bitcoin transactions. If recovery is interrupted, keep both local records and check each transaction separately. In this test the sweep can first confirm 144 blocks after the close. That delay starts from the close's confirmation block. A restart does not reset the clock. If the chain reorganizes, check the new block history before relying on the countdown. A missing reply cannot establish whether signing or publication succeeded. Never repeat an uncertain action from the preview.
+
 A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
 ## Swap without connecting a wallet
