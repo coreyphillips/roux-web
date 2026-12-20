@@ -247,7 +247,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
       <History size={17}/> Unlock and resume saved swaps <ArrowRight size={16}/>
     </a>}
     <section className="card external-form">
-      <div className="row"><h1 ref={heading} tabIndex={-1}>Swap bitcoin</h1><NetworkBadge network={network}/></div>
+      <div className="row"><h1 ref={heading} tabIndex={-1}>Swap Bitcoin</h1><NetworkBadge network={network}/></div>
       <p className="swap-intro" aria-live="polite">{reverse
         ? 'Pay a Lightning invoice to receive bitcoin on-chain.'
         : 'Pay on-chain to receive sats over Lightning.'}</p>
