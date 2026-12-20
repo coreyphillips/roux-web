@@ -82,3 +82,16 @@ test('Coin renders centered SVGs and receipt row CSS does not override coin alig
   assert.match(styleCss, /\.coin svg\b/);
   assert.match(styleCss, /--key-hover:/);
 });
+
+test('channel preview stays in demo and has no submit or payment request', async () => {
+  const { ChannelPreview, Liquidity } = await import('../web/Liquidity.js');
+  const connection = { network: 'regtest', provider: '', node: 'lnd' as const, connected: true, transport: 'TCP' };
+  for (const mode of ['quotes', 'wallet', 'demo'] as const) {
+    const html = renderToStaticMarkup(createElement(Liquidity, { connection: { ...connection, mode } }));
+    assert.equal(html.includes(' Channel</button>'), mode === 'demo');
+  }
+  const html = renderToStaticMarkup(createElement(ChannelPreview));
+  assert.match(html, /150,000 sats/);
+  assert.match(html, /101,000 sats/);
+  assert.doesNotMatch(html, /<form|<button|bitcoin:|bgnq=/);
+});

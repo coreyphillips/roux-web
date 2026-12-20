@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownLeft, Check, Copy, Send } from 'lucide-react';
+import { ArrowDownLeft, Check, Copy, Send, Cable } from 'lucide-react';
 import type { Connection } from '../shared.js';
 import type { FundingHistory, FundingQuote, Grant, JitQuote } from '../server/liquidity.js';
 import { post } from './api.js';
+import { channelPreview, sampleRecipient } from './channelPreview.js';
 import './liquidity.css';
 
 const sats = (amount: number) => amount.toLocaleString('en-US') + ' sats';
@@ -81,9 +82,52 @@ function History({ revision }: { revision: number }) {
   </section>;
 }
 
+export function ChannelPreview() {
+  const [recipient, setRecipient] = useState(sampleRecipient);
+  const [balance, setBalance] = useState('100000');
+  const [provider, setProvider] = useState('50000');
+  const plan = channelPreview(recipient, balance, provider);
+
+  return <>
+    <div className="channel-intro">
+      <h2>Fund a Lightning channel</h2>
+      <p className="muted">Preview one Bitcoin transaction. This demo stays on your device and cannot send funds.</p>
+    </div>
+    <label>Receiving node ID or URI
+      <textarea rows={2} className="channel-recipient" value={recipient} placeholder="02…@host:9735" autoComplete="off" spellCheck={false}
+        maxLength={512} onFocus={e => e.target.select()} onChange={e => setRecipient(e.target.value)} />
+    </label>
+    <div className="channel-amounts">
+      <NumberField title="Starting balance" value={balance} change={setBalance} />
+      <NumberField title="Provider contribution" value={provider} change={setProvider} />
+    </div>
+    {'error' in plan ? <p role="alert" className="error">{plan.error}</p> :
+      <div className="channel-plan" role="status">
+        <div className="row"><h2>Channel capacity</h2><strong>{sats(plan.capacity)}</strong></div>
+        <progress aria-label="Recipient share of capacity" value={plan.local} max={plan.capacity} />
+        <div className="row channel-split">
+          <span>Recipient <b>{sats(plan.local)}</b></span>
+          <span>Provider <b>{sats(plan.contribution)}</b></span>
+        </div>
+        <dl>
+          <dt>Recipient node</dt><dd><code>{plan.id.slice(0, 8)}…{plan.id.slice(-8)}</code></dd>
+          <dt>Miner fee</dt><dd>{sats(plan.minerFee)}</dd>
+          <dt>Service fee</dt><dd>0 sats</dd>
+          <dt>Payer total</dt><dd>{sats(plan.total)}</dd>
+        </dl>
+        <p className="muted">The payer covers the starting balance and miner fee. Each side reserves {sats(plan.reserve)}.
+          The provider sets aside another {sats(plan.commitmentCost)} for the commitment fee and anchors.</p>
+      </div>}
+  </>;
+}
+
+type Service = 'receive' | 'pay' | 'preview';
+
 export function Liquidity({ connection }: { connection: Connection }) {
   const demo = connection.mode === 'demo';
-  const [receive, setReceive] = useState(true);
+  const [service, setService] = useState<Service>('receive');
+  const receive = service === 'receive' || (!demo && service === 'preview');
+  const preview = demo && service === 'preview';
   const [amount, setAmount] = useState('100000');
   const [request, setRequest] = useState('');
   const [fee, setFee] = useState('1000');
@@ -98,14 +142,14 @@ export function Liquidity({ connection }: { connection: Connection }) {
   const review = jit || (funding && !openAmount ? funding : undefined);
   const done = result || grant;
 
-  function edit(next = receive) {
-    if (next !== receive || done) {
-      setAmount(next ? '100000' : '');
+  function edit(next = service) {
+    if (next !== service || done) {
+      setAmount(next === 'receive' ? '100000' : '');
       setRequest('');
-    } else if (!next) {
+    } else if (next === 'pay') {
       setAmount('');
     }
-    setReceive(next);
+    setService(next);
     setJit(undefined); setFunding(undefined); setResult(undefined); setGrant(undefined);
     setFailed('');
   }
@@ -143,14 +187,18 @@ export function Liquidity({ connection }: { connection: Connection }) {
         <span className="pill">{demo ? 'Demo' : connection.mode === 'quotes' ? 'Quotes only' : connection.network}</span>
       </div>
       <div className="liq-tabs" role="group" aria-label="Liquidity service">
-        <button disabled={busy} aria-pressed={receive} onClick={() => !receive && edit(true)}>
+        <button disabled={busy} aria-pressed={receive} onClick={() => !receive && edit('receive')}>
           <ArrowDownLeft size={17} /> Receive
         </button>
-        <button disabled={busy} aria-pressed={!receive} onClick={() => receive && edit(false)}>
+        <button disabled={busy} aria-pressed={service === 'pay'} onClick={() => service !== 'pay' && edit('pay')}>
           <Send size={16} /> Direct funding
         </button>
+        {demo && <button disabled={busy} aria-pressed={preview} onClick={() => !preview && edit('preview')}>
+          <Cable size={17} /> Channel
+        </button>}
       </div>
-      {!review && <form onSubmit={e => { e.preventDefault(); void submit(false); }}>
+      {preview && <ChannelPreview />}
+      {!preview && !review && <form onSubmit={e => { e.preventDefault(); void submit(false); }}>
         <fieldset disabled={busy}>
           {receive ? <>
             <p className="muted">Get a quote for just-in-time inbound liquidity. The sender pays the channel opening fee.</p>
@@ -211,6 +259,6 @@ export function Liquidity({ connection }: { connection: Connection }) {
         {done ? 'Start another' : 'Back'}
       </button>}
     </section>
-    {!receive && connection.mode !== 'quotes' && <History revision={revision} />}
+    {service === 'pay' && connection.mode !== 'quotes' && <History revision={revision} />}
   </div>;
 }

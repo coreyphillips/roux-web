@@ -45,6 +45,12 @@ Roux Web talks directly to Beignet swap providers over secure WebSocket or Iroh 
 - [Docker](#docker)
 - [Development](#development)
 
+## Preview a Lightning channel
+
+Choose **Advanced**, then **Try offline demo**. Under **Liquidity**, choose **Channel**. Enter a receiving node ID or URI, a starting balance and a provider contribution. The preview shows the capacity and the payer's total separately. The example uses a fixed 1,000 sat miner fee, no service fee, a reserve on each side and a provider commitment cost of 944 sats.
+
+The preview runs locally. It checks the input format only. It never contacts the node, creates a payment request or moves funds. **Direct funding** remains the separate flow for paying an existing Beignet request.
+
 ## Swap without connecting a wallet
 
 Open [Swap](https://coreyphillips.github.io/roux-web/#swap). The browser app defaults to **Mainnet** and **Swap Bitcoin** lets you flip directions with the center arrow button.
