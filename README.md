@@ -51,11 +51,15 @@ Choose **Advanced**, then **Try offline demo**. Under **Liquidity**, choose **Ch
 
 The preview checks input format locally. It never contacts the node, creates a payment request or moves funds. The [Roux regtest](https://github.com/coreyphillips/roux/pull/10) uses an independent Bitcoin Core wallet and LND under the same owner. A node ID alone cannot verify the channel balance. **Direct funding** remains the separate flow for paying an existing Beignet request.
 
+Stock LND v0.21.0-beta [chooses the confirmation count](https://github.com/lightningnetwork/lnd/blob/v0.21.0-beta/server.go#L1602-L1622) on the receiving node. The paired 150,000 sat regtest channel paid a 1,000 sat invoice after one confirmation. Another receiver can require more. Check that LND shows an active channel before paying. The offline preview cannot read the negotiated count.
+
 Expand **How self-funding works** for guidance after an interruption. A provider can disconnect after signing its input. Keep the original request and check the payer wallet and LND. A disconnect alone cannot tell you whether the transaction can still confirm.
 
 If another window reserved the same coin, check the original request. Leave the coin locked and avoid a second payment even if that window closes. A missing receipt can mean that the wallet broadcast the transaction before the app closed. Reopen the original wallet, keep the ledger and backup, and check the saved request against Bitcoin Core and LND. The offline preview has no funding session to restore.
 
 A signed transaction can reach a miner long after the wallet signed it. In the paired regtest, Bitcoin Core confirmed funding in the exact block where LND canceled the opening. A later restart preserved the cancellation. Check the original channel point in both Core and LND. A confirmed funding output alone cannot tell you whether LND can close the channel.
+
+If funding confirms but LND cancels, preserve the original node data, wallet, request and backup. Never upload them to a provider. The recovery experiment depends on the intact history of an isolated test node. An old commitment can put your balance at risk if the channel ever updated. The preview has no recovery controls.
 
 A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 

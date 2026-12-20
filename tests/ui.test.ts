@@ -97,6 +97,11 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /98,500 sats/);
   assert.match(html, /cannot verify a node or send funds/);
   assert.match(html, /force-close/);
+  assert.match(html, /Your LND node sets the confirmation count/);
+  assert.match(html, /One confirmation was enough in the 150,000 sat test/);
+  assert.match(html, /Wait until LND shows the channel as active/);
+  assert.match(html, /keep the original wallet, node data, request and backup/);
+  assert.match(html, /This preview cannot recover funds/);
   assert.match(html, /The provider may already have signed/);
   assert.match(html, /A disconnect does not cancel the opening/);
   assert.match(html, /another window has reserved this coin/);

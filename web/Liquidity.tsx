@@ -123,6 +123,8 @@ export function ChannelPreview() {
       <summary>How self-funding works</summary>
       <p>The provider signs its contribution first. Your local app checks both coins and the fee with Bitcoin Core, verifies the pending balance with LND and saves a channel backup.</p>
       <p>Your wallet signs last and broadcasts. If the provider disconnects after the channel opens, you may need to force-close and wait for the on-chain payout. Closing and sweeping cost extra.</p>
+      <p><strong>When can I pay?</strong></p>
+      <p>Your LND node sets the confirmation count. One confirmation was enough in the 150,000 sat test. Wait until LND shows the channel as active.</p>
       <p><strong>If the provider goes offline</strong></p>
       <p>The provider may already have signed. Keep the original request and check your wallet and LND before acting. A disconnect does not cancel the opening.</p>
       <p><strong>If another window has reserved this coin</strong></p>
@@ -131,7 +133,7 @@ export function ChannelPreview() {
       <p>Your wallet may have sent the transaction even if you saw no receipt. Reopen the original wallet and check the saved request before taking any action.</p>
       <p><strong>If funding reaches the deadline</strong></p>
       <p>A signed transaction can reach the network later, even if your wallet does not see it now. LND may cancel the channel while the Bitcoin transaction can still confirm.</p>
-      <p>If it confirms in the deadline block, check whether LND lists the channel as open. Keep the original request and backup if the outcome is unclear.</p>
+      <p>If it confirms in the deadline block, check whether LND lists the channel as open. If LND canceled it, keep the original wallet, node data, request and backup. This preview cannot recover funds.</p>
       <p><strong>If confirmations disappear</strong></p>
       <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
       <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>
