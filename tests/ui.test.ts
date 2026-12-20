@@ -93,5 +93,9 @@ test('channel preview stays in demo and has no submit or payment request', async
   const html = renderToStaticMarkup(createElement(ChannelPreview));
   assert.match(html, /150,000 sats/);
   assert.match(html, /101,000 sats/);
+  assert.match(html, /Fund your own LND channel/);
+  assert.match(html, /98,500 sats/);
+  assert.match(html, /cannot verify a node or send funds/);
+  assert.match(html, /force-close/);
   assert.doesNotMatch(html, /<form|<button|bitcoin:|bgnq=/);
 });

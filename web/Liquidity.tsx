@@ -90,10 +90,10 @@ export function ChannelPreview() {
 
   return <>
     <div className="channel-intro">
-      <h2>Fund a Lightning channel</h2>
-      <p className="muted">Preview one Bitcoin transaction. This demo stays on your device and cannot send funds.</p>
+      <h2>Fund your own LND channel</h2>
+      <p className="muted">Preview a single Bitcoin transaction from your wallet to your own LND node. This demo cannot verify a node or send funds.</p>
     </div>
-    <label>Receiving node ID or URI
+    <label>Your LND node ID or URI
       <textarea rows={2} className="channel-recipient" value={recipient} placeholder="02…@host:9735" autoComplete="off" spellCheck={false}
         maxLength={512} onFocus={e => e.target.select()} onChange={e => setRecipient(e.target.value)} />
     </label>
@@ -104,20 +104,26 @@ export function ChannelPreview() {
     {'error' in plan ? <p role="alert" className="error">{plan.error}</p> :
       <div className="channel-plan" role="status">
         <div className="row"><h2>Channel capacity</h2><strong>{sats(plan.capacity)}</strong></div>
-        <progress aria-label="Recipient share of capacity" value={plan.local} max={plan.capacity} />
+        <progress aria-label="Your share of capacity" value={plan.local} max={plan.capacity} />
         <div className="row channel-split">
-          <span>Recipient <b>{sats(plan.local)}</b></span>
+          <span>You <b>{sats(plan.local)}</b></span>
           <span>Provider <b>{sats(plan.contribution)}</b></span>
         </div>
         <dl>
-          <dt>Recipient node</dt><dd><code>{plan.id.slice(0, 8)}…{plan.id.slice(-8)}</code></dd>
+          <dt>Your LND node</dt><dd><code>{plan.id.slice(0, 8)}…{plan.id.slice(-8)}</code></dd>
+          <dt>Balance above reserve</dt><dd>{sats(plan.local - plan.reserve)}</dd>
           <dt>Miner fee</dt><dd>{sats(plan.minerFee)}</dd>
           <dt>Service fee</dt><dd>0 sats</dd>
-          <dt>Payer total</dt><dd>{sats(plan.total)}</dd>
+          <dt>You pay</dt><dd>{sats(plan.total)}</dd>
         </dl>
-        <p className="muted">The payer covers the starting balance and miner fee. Each side reserves {sats(plan.reserve)}.
-          The provider sets aside another {sats(plan.commitmentCost)} for the commitment fee and anchors.</p>
+        <p className="muted">Each side reserves {sats(plan.reserve)}. The provider also covers {sats(plan.commitmentCost)} for the commitment fee and anchors.
+          Payment fees and channel limits can reduce what you can spend.</p>
       </div>}
+    <details>
+      <summary>How self-funding works</summary>
+      <p>The provider signs its contribution first. Your local app checks the pending channel and signed balance with LND, then checks both coins and the fee with Bitcoin Core.</p>
+      <p>Your wallet signs last and broadcasts. If the provider goes offline after signing, you may need to force-close the confirmed channel and wait for the on-chain payout. Closing and sweeping cost extra.</p>
+    </details>
   </>;
 }
 
