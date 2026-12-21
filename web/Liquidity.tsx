@@ -148,6 +148,8 @@ export function ChannelPreview() {
       <p>Keep the original records and wallet reservation. Resume the scan from the same observation. If the chain changed again, earlier matches may no longer apply. A partial scan cannot tell you whether it is safe to pay again.</p>
       <p><strong>If Bitcoin Core has pruned a block</strong></p>
       <p>The scan pauses at the first missing block. Keep your records and wallet reservation. A request for the block can fail or be interrupted. Resume the same scan once Bitcoin Core can read the block. Do not pay again.</p>
+      <p><strong>If every history source disconnects</strong></p>
+      <p>Keep the wallet reservation. A requested block may still arrive. Resume the same scan to check what Bitcoin Core has. If the chain changed, discard the old result. Wait for a source you choose before requesting any missing block.</p>
       <p><strong>If confirmations disappear</strong></p>
       <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
       <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>

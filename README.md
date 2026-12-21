@@ -71,6 +71,8 @@ After a chain reorganization, compare the saved block hashes for the close and p
 
 If Bitcoin Core has pruned a required block, the Roux regtest scan reports the first missing height and hash. The owner can separately request that block from a chosen peer. A scheduled transfer can fail. After an interruption, reopen the original records and resume the scan to check which blocks Bitcoin Core can actually read. The offline preview cannot request history or release a reservation.
 
+If every selected history source disconnects, keep the original observation and reservation. A block can arrive after a disconnect. Resume the scan before asking a peer for it again. If the chain changed during a transfer, discard the stale result even if the requested block still has the same hash. The offline preview cannot inspect connections or start a download.
+
 For a longer reorganization, the separate Roux regtest monitor can save scan progress in batches. Resume with the same original observation. If the earlier tip leaves the active chain, the monitor discards the old matches and starts again. Preserve the original ledger, backup and wallet reservation. A progress update contains no final spend evidence. The offline demo explains this behavior without reading or storing any scan data.
 
 A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.

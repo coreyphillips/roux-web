@@ -130,6 +130,10 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /If you cannot verify the full replacement history, do not retry/);
   assert.match(html, /If a long scan stops/);
   assert.match(html, /If Bitcoin Core has pruned a block/);
+  assert.match(html, /If every history source disconnects/);
+  assert.match(html, /A requested block may still arrive/);
+  assert.match(html, /If the chain changed, discard the old result/);
+  assert.match(html, /Wait for a source you choose before requesting any missing block/);
   assert.match(html, /The scan pauses at the first missing block/);
   assert.match(html, /A request for the block can fail or be interrupted/);
   assert.match(html, /Resume the same scan once Bitcoin Core can read the block/);
