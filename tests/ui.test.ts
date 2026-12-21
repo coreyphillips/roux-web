@@ -100,6 +100,9 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /Wait until LND shows the channel as active/);
   assert.match(html, /Keep the original records and wallet reservation/);
   assert.match(html, /Do not pay again/);
+  assert.match(html, /check Bitcoin Core for a late block before choosing another source/);
+  assert.match(html, /Resume the scan to verify the block/);
+  assert.match(html, /This preview cannot recover funds/);
   assert.match(html, /<h3>.*<\/h3>/);
   assert.match(html, /href="https:\/\/github.com\/coreyphillips\/roux\/blob\/[^"]+\/docs\/lnd-opening.md"/);
   assert.doesNotMatch(html, /<form|<button|bitcoin:|bgnq=/);

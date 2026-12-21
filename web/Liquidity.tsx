@@ -127,6 +127,7 @@ export function ChannelPreview() {
       <p>Wait until LND shows the channel as active. Your node sets the required confirmation count.</p>
       <h3>What if opening or recovery stops?</h3>
       <p>Do not pay again. A signed transaction can still confirm after a disconnect or cancellation. Keep the original records and wallet reservation. If the chain changes, recheck the scan results.</p>
+      <p>If a history source stalls, check Bitcoin Core for a late block before choosing another source. Resume the scan to verify the block.</p>
       <p>This preview cannot recover funds. See the <a href="https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md" target="_blank" rel="noreferrer">Roux regtest recovery guide</a>.</p>
     </details>
   </>;
