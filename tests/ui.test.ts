@@ -118,6 +118,10 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /If another recovery is in progress/);
   assert.match(html, /Stop the second attempt/);
   assert.match(html, /Keep the wallet reservation and check the original recovery records/);
+  assert.match(html, /If a transaction is missing after a restart/);
+  assert.match(html, /Wait for Bitcoin Core and LND to sync/);
+  assert.match(html, /A close or sweep missing from your mempool can still confirm/);
+  assert.match(html, /Keep the reservation and do not resend/);
   assert.match(html, /your coin or the provider’s coin/);
   assert.match(html, /chain reorganization can undo/);
   assert.match(html, /Do not pay again or broadcast an old commitment/);

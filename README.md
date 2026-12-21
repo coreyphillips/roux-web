@@ -65,6 +65,8 @@ A close and a sweep are two additional Bitcoin transactions. If recovery is inte
 
 If two apps try to recover the same channel, stop the second attempt. Keep the wallet reservation even if the first app disappears. Check the original records for the signed close and sweep before reviewing either transaction. The local regtest uses one shared reservation file for the receiving wallet. The preview cannot coordinate independent devices or sign transactions.
 
+After an outage, wait for Bitcoin Core and LND to sync. Keep the original wallet, journal and reservations. Check the close and sweep separately. Your node can restart with an empty mempool while another participant still has a copy of the signed transaction. Leave a missing transaction unresolved. Do not sign again or resend it. The preview has no access to the local records.
+
 A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
 ## Swap without connecting a wallet
