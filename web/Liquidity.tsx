@@ -142,7 +142,8 @@ export function ChannelPreview() {
       <p><strong>If a transaction is missing after a restart</strong></p>
       <p>Wait for Bitcoin Core and LND to sync. A close or sweep missing from your mempool can still confirm. Check the original transaction and its inputs. Keep the reservation and do not resend.</p>
       <p><strong>If the chain changed while you were offline</strong></p>
-      <p>The same transaction can return in a different block. Check the original close and payout blocks, even if the confirmation count increased. If a block changed or another transaction spent the same coin, stop and keep the wallet reservation.</p>
+      <p>The same transaction can return in a different block. Check the original close and payout blocks, even if the confirmation count increased. A competing spend can confirm at a different height. If a block changed or another transaction spent the same coin, stop and keep the wallet reservation.</p>
+      <p>A search of the last 12 blocks can miss an older spend. Keep the original records. If you cannot verify the full replacement history, do not retry.</p>
       <p><strong>If confirmations disappear</strong></p>
       <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
       <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>

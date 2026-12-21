@@ -125,6 +125,9 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /If the chain changed while you were offline/);
   assert.match(html, /The same transaction can return in a different block/);
   assert.match(html, /Check the original close and payout blocks/);
+  assert.match(html, /A competing spend can confirm at a different height/);
+  assert.match(html, /A search of the last 12 blocks can miss an older spend/);
+  assert.match(html, /If you cannot verify the full replacement history, do not retry/);
   assert.match(html, /another transaction spent the same coin, stop and keep the wallet reservation/);
   assert.match(html, /your coin or the provider’s coin/);
   assert.match(html, /chain reorganization can undo/);
