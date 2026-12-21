@@ -128,6 +128,10 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /A competing spend can confirm at a different height/);
   assert.match(html, /A search of the last 12 blocks can miss an older spend/);
   assert.match(html, /If you cannot verify the full replacement history, do not retry/);
+  assert.match(html, /If a long scan stops/);
+  assert.match(html, /Resume the scan from the same observation/);
+  assert.match(html, /earlier matches may no longer apply/);
+  assert.match(html, /A partial scan cannot tell you whether it is safe to pay again/);
   assert.match(html, /another transaction spent the same coin, stop and keep the wallet reservation/);
   assert.match(html, /your coin or the provider’s coin/);
   assert.match(html, /chain reorganization can undo/);
