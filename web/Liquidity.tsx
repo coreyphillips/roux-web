@@ -82,6 +82,17 @@ function History({ revision }: { revision: number }) {
   </section>;
 }
 
+export function OpeningBalance({ capacity, local }: { capacity: number; local: number }) {
+  return <>
+    <div className="row"><h2>Channel capacity</h2><strong>{sats(capacity)}</strong></div>
+    <progress aria-label="Your initial share of capacity" value={local} max={capacity} />
+    <div className="row channel-split">
+      <span>Your opening balance <b>{sats(local)}</b></span>
+      <span>Provider input <b>{sats(capacity - local)}</b></span>
+    </div>
+  </>;
+}
+
 export function ChannelPreview() {
   const [recipient, setRecipient] = useState(sampleRecipient);
   const [balance, setBalance] = useState('100000');
@@ -103,12 +114,7 @@ export function ChannelPreview() {
     </div>
     {'error' in plan ? <p role="alert" className="error">{plan.error}</p> :
       <div className="channel-plan" role="status">
-        <div className="row"><h2>Channel capacity</h2><strong>{sats(plan.capacity)}</strong></div>
-        <progress aria-label="Your share of capacity" value={plan.local} max={plan.capacity} />
-        <div className="row channel-split">
-          <span>You <b>{sats(plan.local)}</b></span>
-          <span>Provider <b>{sats(plan.contribution)}</b></span>
-        </div>
+        <OpeningBalance capacity={plan.capacity} local={plan.local} />
         <dl>
           <dt>Your LND node</dt><dd><code>{plan.id.slice(0, 8)}…{plan.id.slice(-8)}</code></dd>
           <dt>Balance above reserve</dt><dd>{sats(plan.local - plan.reserve)}</dd>
@@ -126,9 +132,7 @@ export function ChannelPreview() {
       <h3>When can I pay?</h3>
       <p>Wait until LND shows the channel as active. Your node sets the required confirmation count.</p>
       <h3>What if opening or recovery stops?</h3>
-      <p>Do not pay again. A signed transaction can still confirm after a disconnect or cancellation. Keep the original records and wallet reservation. If the chain changes, recheck the scan results.</p>
-      <p>If another window is fetching a block, wait. If the source stalls, check Bitcoin Core for a late block before choosing another source. After a restart, confirm the source again. Resume the scan to verify the block.</p>
-      <p>If block request records are missing, replaced or out of date, stop. Recover the latest records before choosing a source again.</p>
+      <p>Do not pay again. A signed transaction can still confirm after a disconnect or cancellation. Keep the original records and wallet reservation.</p>
       <p>This preview cannot recover funds. See the <a href="https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md" target="_blank" rel="noreferrer">Roux regtest recovery guide</a>.</p>
     </details>
   </>;

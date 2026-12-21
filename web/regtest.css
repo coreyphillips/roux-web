@@ -1,0 +1,26 @@
+.bar.trial-bar {grid-template-columns: 1fr auto}
+.trial .card, .trial-plan, .trial-actions {display: grid; gap: 18px}
+.trial p {margin-top: 7px; font-size: 14px}
+.trial ol {display: flex; justify-content: space-between; gap: 6px; list-style: none; padding: 0 0 18px; border-bottom: 1px solid var(--line); margin: 0}
+.trial li {display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--soft)}
+.trial li span {display: grid; place-items: center; border-radius: 50%; background: var(--wash); width: 24px; height: 24px}
+.trial li[aria-current] {color: var(--hot)}
+.trial li[aria-current] span {background: var(--pale)}
+.trial li.done span {background: var(--green); color: var(--paper)}
+.trial-plan {background: var(--wash); border-radius: 16px; padding: 18px; gap: 12px}
+.trial dl, .trial-payment {display: grid; grid-template-columns: 1fr auto; gap: 8px; font-size: 14px}
+.trial dt {color: var(--soft)}
+.trial dd {text-align: right; font-weight: 600; font-variant-numeric: tabular-nums}
+.trial-payment {grid-template-columns: auto 1fr auto; color: var(--green); align-items: center}
+.trial summary {font-weight: 580; font-size: 14px}
+.trial code {display: block; font-size: 13px; overflow-wrap: anywhere; color: var(--soft)}
+.trial .card > * {min-width: 0}
+.trial-actions {gap: 10px; font-size: 13px}
+.trial-actions .row button {font-weight: 600; color: var(--hot); min-height: 36px}
+.trial footer {text-align: center}
+@media (max-width: 460px) {
+  .trial .card {padding: 18px; gap: 14px}
+  .trial li {flex-direction: column; font-size: 12px}
+  .trial-plan {padding: 12px}
+  .trial .channel-split {font-size: 12px}
+}

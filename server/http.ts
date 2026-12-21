@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, extname } from 'node:path';
+import type { ChannelState } from '../channel.js';
 import { PublicError, type Mode, type Snapshot } from '../shared.js';
 
 interface HttpOptions {
@@ -9,7 +10,7 @@ interface HttpOptions {
   docker: boolean;
   mode: Mode;
   webRoot: string;
-  snapshot: () => Snapshot;
+  snapshot: () => Snapshot | { channel: ChannelState };
   action: (name: string, body: Record<string, unknown>) => Promise<unknown>;
 }
 
