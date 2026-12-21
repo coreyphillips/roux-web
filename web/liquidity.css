@@ -40,6 +40,7 @@
 .liquidity pre { background: var(--wash); border-radius: 12px; padding: 14px; }
 .liquidity details { border-top: 1px solid var(--line); font-size: 14px; }
 .liquidity summary { cursor: pointer; padding-top: 14px; }
+.liquidity details h3 { font-size: inherit; margin-top: 16px; }
 .liquidity details p { margin-top: 10px; }
 @media (max-width: 440px) {
   .liq-tabs button { font-size: 13px; }
@@ -66,7 +67,7 @@
 .channel-plan .muted { font-size: 13px; }
 @media (max-width: 500px) {
   .channel-amounts { grid-template-columns: 1fr; }
-  .channel-recipient { height: 87px; }
+  .channel-recipient { height: 87px; font-size: 16px; }
   .channel-plan { padding: 12px; }
-  .liq-tabs svg { display: none; }
+  .liq-tabs-demo svg { display: none; }
 }

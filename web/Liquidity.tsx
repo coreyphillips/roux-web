@@ -121,38 +121,13 @@ export function ChannelPreview() {
       </div>}
     <details>
       <summary>How self-funding works</summary>
-      <p>The provider signs its contribution first. Your local app checks both coins and the fee with Bitcoin Core, verifies the pending balance with LND and saves a channel backup.</p>
-      <p>Your wallet signs last and broadcasts. If the provider disconnects after the channel opens, you may need to force-close and wait for the on-chain payout. Closing and sweeping cost extra.</p>
-      <p><strong>When can I pay?</strong></p>
-      <p>Your LND node sets the confirmation count. One confirmation was enough in the 150,000 sat test. Wait until LND shows the channel as active.</p>
-      <p><strong>If the provider goes offline</strong></p>
-      <p>The provider may already have signed. Keep the original request and check your wallet and LND before acting. A disconnect does not cancel the opening.</p>
-      <p><strong>If another window has reserved this coin</strong></p>
-      <p>Check the original request. Do not unlock the coin or start a second payment, even if the other window closed.</p>
-      <p><strong>If the app closes during funding</strong></p>
-      <p>Your wallet may have sent the transaction even if you saw no receipt. Reopen the original wallet and check the saved request before taking any action.</p>
-      <p><strong>If funding reaches the deadline</strong></p>
-      <p>A signed transaction can reach the network later, even if your wallet does not see it now. LND may cancel the channel while the Bitcoin transaction can still confirm.</p>
-      <p>If it confirms in the deadline block, check whether LND lists the channel as open. If LND canceled it, keep the original wallet, node data, request and backup. This preview cannot recover funds.</p>
-      <p><strong>If recovery stops midway</strong></p>
-      <p>A close can confirm before the payout is spendable. In the test, the sweep that returned funds to the wallet had to wait 144 blocks after the close.</p>
-      <p>Keep the original recovery records. Check the close and sweep separately in Bitcoin Core and LND. If a signature or broadcast is uncertain, do not sign or send again.</p>
-      <p><strong>If another recovery is in progress</strong></p>
-      <p>Stop the second attempt. Even if the first app closed, it may have signed or broadcast a transaction. Keep the wallet reservation and check the original recovery records.</p>
-      <p><strong>If a transaction is missing after a restart</strong></p>
-      <p>Wait for Bitcoin Core and LND to sync. A close or sweep missing from your mempool can still confirm. Check the original transaction and its inputs. Keep the reservation and do not resend.</p>
-      <p><strong>If the chain changed while you were offline</strong></p>
-      <p>The same transaction can return in a different block. Check the original close and payout blocks, even if the confirmation count increased. A competing spend can confirm at a different height. If a block changed or another transaction spent the same coin, stop and keep the wallet reservation.</p>
-      <p>A search of the last 12 blocks can miss an older spend. Keep the original records. If you cannot verify the full replacement history, do not retry.</p>
-      <p><strong>If a long scan stops</strong></p>
-      <p>Keep the original records and wallet reservation. Resume the scan from the same observation. If the chain changed again, earlier matches may no longer apply. A partial scan cannot tell you whether it is safe to pay again.</p>
-      <p><strong>If Bitcoin Core has pruned a block</strong></p>
-      <p>The scan pauses at the first missing block. Keep your records and wallet reservation. A request for the block can fail or be interrupted. Resume the same scan once Bitcoin Core can read the block. Do not pay again.</p>
-      <p><strong>If every history source disconnects</strong></p>
-      <p>Keep the wallet reservation. A requested block may still arrive. Resume the same scan to check what Bitcoin Core has. If the chain changed, discard the old result. Wait for a source you choose before requesting any missing block.</p>
-      <p><strong>If confirmations disappear</strong></p>
-      <p>Another transaction could spend your coin or the provider’s coin. A chain reorganization can undo either transaction’s confirmations.</p>
-      <p>Keep your backup and check both Bitcoin Core and LND. Do not pay again or broadcast an old commitment.</p>
+      <h3>Who signs?</h3>
+      <p>The provider signs first. Your app checks both coins, the fee and the pending LND balance and saves a channel backup. Your wallet signs last and broadcasts.</p>
+      <h3>When can I pay?</h3>
+      <p>Wait until LND shows the channel as active. Your node sets the required confirmation count.</p>
+      <h3>What if opening or recovery stops?</h3>
+      <p>Do not pay again. A signed transaction can still confirm after a disconnect or cancellation. Keep the original records and wallet reservation. If the chain changes, recheck the scan results.</p>
+      <p>This preview cannot recover funds. See the <a href="https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md" target="_blank" rel="noreferrer">Roux regtest recovery guide</a>.</p>
     </details>
   </>;
 }
@@ -222,7 +197,7 @@ export function Liquidity({ connection }: { connection: Connection }) {
         <h1>Liquidity</h1>
         <span className="pill">{demo ? 'Demo' : connection.mode === 'quotes' ? 'Quotes only' : connection.network}</span>
       </div>
-      <div className="liq-tabs" role="group" aria-label="Liquidity service">
+      <div className={demo ? 'liq-tabs liq-tabs-demo' : 'liq-tabs'} role="group" aria-label="Liquidity service">
         <button disabled={busy} aria-pressed={receive} onClick={() => !receive && edit('receive')}>
           <ArrowDownLeft size={17} /> Receive
         </button>

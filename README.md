@@ -42,40 +42,9 @@ Roux Web talks directly to Beignet swap providers over secure WebSocket or Iroh 
 - [Standalone browser build](#standalone-browser-build)
 - [Run with Node.js](#run-with-nodejs)
 - [Configuration](#configuration)
+- [Liquidity](#liquidity)
 - [Docker](#docker)
 - [Development](#development)
-
-## Preview self-funding your LND channel
-
-Choose **Advanced**, then **Try offline demo**. Under **Liquidity**, choose **Channel**. Enter your own LND node ID or URI, a starting balance and a provider contribution. The preview separates channel capacity, your total cost and your balance above reserve. Payment fees and channel limits can reduce what you can spend. The example uses a fixed 1,000 sat miner fee, no service fee, a reserve on each side and a provider commitment cost of 944 sats.
-
-The preview checks input format locally. It never contacts the node, creates a payment request or moves funds. The [Roux regtest](https://github.com/coreyphillips/roux/pull/10) uses an independent Bitcoin Core wallet and LND under the same owner. A node ID alone cannot verify the channel balance. **Direct funding** remains the separate flow for paying an existing Beignet request.
-
-Stock LND v0.21.0-beta [chooses the confirmation count](https://github.com/lightningnetwork/lnd/blob/v0.21.0-beta/server.go#L1602-L1622) on the receiving node. The paired 150,000 sat regtest channel paid a 1,000 sat invoice after one confirmation. Another receiver can require more. Check that LND shows an active channel before paying. The offline preview cannot read the negotiated count.
-
-Expand **How self-funding works** for guidance after an interruption. A provider can disconnect after signing its input. Keep the original request and check the payer wallet and LND. A disconnect alone cannot tell you whether the transaction can still confirm.
-
-If another window reserved the same coin, check the original request. Leave the coin locked and avoid a second payment even if that window closes. A missing receipt can mean that the wallet broadcast the transaction before the app closed. Reopen the original wallet, keep the ledger and backup, and check the saved request against Bitcoin Core and LND. The offline preview has no funding session to restore.
-
-A signed transaction can reach a miner long after the wallet signed it. In the paired regtest, Bitcoin Core confirmed funding in the exact block where LND canceled the opening. A later restart preserved the cancellation. Check the original channel point in both Core and LND. A confirmed funding output alone cannot tell you whether LND can close the channel.
-
-If funding confirms but LND cancels, preserve the original node data, wallet, request and backup. Never upload them to a provider. The recovery experiment depends on the intact history of an isolated test node. An old commitment can put your balance at risk if the channel ever updated. The preview has no recovery controls.
-
-A close and a sweep are two additional Bitcoin transactions. If recovery is interrupted, keep both local records and check each transaction separately. In this test the sweep can first confirm 144 blocks after the close. That delay starts from the close's confirmation block. A restart does not reset the clock. If the chain reorganizes, check the new block history before relying on the countdown. A missing reply cannot establish whether signing or publication succeeded. Never repeat an uncertain action from the preview.
-
-If two apps try to recover the same channel, stop the second attempt. Keep the wallet reservation even if the first app disappears. Check the original records for the signed close and sweep before reviewing either transaction. The local regtest uses one shared reservation file for the receiving wallet. The preview cannot coordinate independent devices or sign transactions.
-
-After an outage, wait for Bitcoin Core and LND to sync. Keep the original wallet, journal and reservations. Check the close and sweep separately. Your node can restart with an empty mempool while another participant still has a copy of the signed transaction. Leave a missing transaction unresolved. Do not sign again or resend it. The preview has no access to the local records.
-
-After a chain reorganization, compare the saved block hashes for the close and payout with Bitcoin Core. The same transaction can have more confirmations on a different branch. If the saved block changed or another transaction spent the same output, stop and keep the original records and wallet reservation. A competing transaction can confirm at an earlier or later height. The ordinary Roux regtest lookup checks the mempool and up to 12 recent blocks. If a saved observation was displaced and the funding output is missing, Roux can also trace the replacement branch back to a common ancestor. An empty lookup or an incomplete scan leaves the outcome unresolved. The offline preview cannot verify this history or authorize a retry.
-
-If Bitcoin Core has pruned a required block, the Roux regtest scan reports the first missing height and hash. The owner can separately request that block from a chosen peer. A scheduled transfer can fail. After an interruption, reopen the original records and resume the scan to check which blocks Bitcoin Core can actually read. The offline preview cannot request history or release a reservation.
-
-If every selected history source disconnects, keep the original observation and reservation. A block can arrive after a disconnect. Resume the scan before asking a peer for it again. If the chain changed during a transfer, discard the stale result even if the requested block still has the same hash. The offline preview cannot inspect connections or start a download.
-
-For a longer reorganization, the separate Roux regtest monitor can save scan progress in batches. Resume with the same original observation. If the earlier tip leaves the active chain, the monitor discards the old matches and starts again. Preserve the original ledger, backup and wallet reservation. A progress update contains no final spend evidence. The offline demo explains this behavior without reading or storing any scan data.
-
-A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
 ## Swap without connecting a wallet
 
@@ -223,6 +192,7 @@ Keep the server running during a swap. Closing a tab does not stop monitoring. A
 
 ### Liquidity
 
+- **Channel** previews funding your own LND channel offline. In the browser choose **Advanced → Try offline demo**. The default Node.js server starts in demo mode. Open **Liquidity → Channel** and enter your LND node ID or URI and both contributions. The estimate assumes a 1,000 sat miner fee, zero service fee and 944 sats in provider commitment costs. It cannot verify the node or send funds. See the [Roux regtest guide](https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md) for confirmation and recovery details.
 - **Receive** requests a just-in-time inbound liquidity quote. Authorization requires the receiving node's own peer connection (a standalone Iroh connection can quote only). Configure zero-confirmation acceptance for the trusted provider first (LND requires a channel acceptor). After authorization, use the returned route hint and final CLTV to create the invoice on that node before the grant expires.
 - **Direct funding** checks a signed Beignet BIP 21 request containing `bgnq`. Review the receiver, peer addresses, amount, and maximum fee before confirming payment. The server tracks signed payments and reconciles them with the wallet. CLN can only verify funding inputs known to its wallet in this setup.
 
