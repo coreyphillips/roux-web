@@ -101,6 +101,8 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /Keep the original records and wallet reservation/);
   assert.match(html, /Do not pay again/);
   assert.match(html, /If another window is fetching a block, wait/);
+  assert.match(html, /If block request records are missing, replaced or out of date, stop/);
+  assert.match(html, /Recover the latest records before choosing a source again/);
   assert.match(html, /After a restart, confirm the source again/);
   assert.match(html, /check Bitcoin Core for a late block before choosing another source/);
   assert.match(html, /Resume the scan to verify the block/);

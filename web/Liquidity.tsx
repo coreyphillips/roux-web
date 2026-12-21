@@ -128,6 +128,7 @@ export function ChannelPreview() {
       <h3>What if opening or recovery stops?</h3>
       <p>Do not pay again. A signed transaction can still confirm after a disconnect or cancellation. Keep the original records and wallet reservation. If the chain changes, recheck the scan results.</p>
       <p>If another window is fetching a block, wait. If the source stalls, check Bitcoin Core for a late block before choosing another source. After a restart, confirm the source again. Resume the scan to verify the block.</p>
+      <p>If block request records are missing, replaced or out of date, stop. Recover the latest records before choosing a source again.</p>
       <p>This preview cannot recover funds. See the <a href="https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md" target="_blank" rel="noreferrer">Roux regtest recovery guide</a>.</p>
     </details>
   </>;
