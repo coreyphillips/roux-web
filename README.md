@@ -67,6 +67,8 @@ If two apps try to recover the same channel, stop the second attempt. Keep the w
 
 After an outage, wait for Bitcoin Core and LND to sync. Keep the original wallet, journal and reservations. Check the close and sweep separately. Your node can restart with an empty mempool while another participant still has a copy of the signed transaction. Leave a missing transaction unresolved. Do not sign again or resend it. The preview has no access to the local records.
 
+After a chain reorganization, compare the saved block hashes for the close and payout with Bitcoin Core. The same transaction can have more confirmations on a different branch. If the saved block changed or another transaction spent the same output, stop and keep the original records and wallet reservation. The offline preview cannot verify this history.
+
 A competing transaction can spend either input. If its block leaves the active chain, the original funding transaction can confirm again. A cancellation, conflict or missing confirmation alone cannot establish that a retry is safe. The demo never imports a backup or signs a recovery transaction.
 
 ## Swap without connecting a wallet

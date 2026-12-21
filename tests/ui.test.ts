@@ -122,6 +122,10 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /Wait for Bitcoin Core and LND to sync/);
   assert.match(html, /A close or sweep missing from your mempool can still confirm/);
   assert.match(html, /Keep the reservation and do not resend/);
+  assert.match(html, /If the chain changed while you were offline/);
+  assert.match(html, /The same transaction can return in a different block/);
+  assert.match(html, /Check the original close and payout blocks/);
+  assert.match(html, /another transaction spent the same coin, stop and keep the wallet reservation/);
   assert.match(html, /your coin or the provider’s coin/);
   assert.match(html, /chain reorganization can undo/);
   assert.match(html, /Do not pay again or broadcast an old commitment/);
