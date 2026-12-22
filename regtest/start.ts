@@ -11,7 +11,6 @@ import {
   fundLndRegtestChannel, getLndRegtestFundingStatus, listLndRegtestFundingAttempts, observeLndOpening
 } from '../../roux/src/lnd.js';
 import { openingOptions } from '../../roux/tests/wire/lnd-scb/session.js';
-import type { ChannelReceipt } from '../channel.js';
 import { startHttp } from '../server/http.js';
 import { channelSession, type RunChannel } from './session.js';
 
@@ -24,8 +23,6 @@ const run: RunChannel = async steps => {
   const ledger = new FileStorage(join(root, 'ledger.json'));
   const requestId = randomBytes(32).toString('hex');
   let funding: ReturnType<typeof openingOptions> | undefined;
-  let receipt: ChannelReceipt | undefined;
-  let confirmations = 0;
   try {
     await runExternalFundingRegtest(async opening => {
       if (opening.phase !== 'active') return;
@@ -34,7 +31,7 @@ const run: RunChannel = async steps => {
       assert.equal(observation.state, 'active');
       const output = await getLndRegtestFundingStatus(funding.core, ledger, requestId);
       assert.equal(output.output, 'confirmed');
-      confirmations = output.confirmations;
+      steps.confirmed(output.confirmations);
     }, {
       requireSix: args.includes('--six'),
       expectedPayerCalls: ['claim', 'persist', 'sign', 'publish'],
@@ -57,12 +54,10 @@ const run: RunChannel = async steps => {
           assert.equal(depth, args.includes('--six') ? 6 : 1);
           await steps.submitted();
         },
-        beforePayment: payment => steps.active(confirmations, payment),
-        paid(result) { receipt = result; }
+        beforePayment: steps.active,
+        paid: steps.paid
       }
     });
-    assert(receipt);
-    return receipt;
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

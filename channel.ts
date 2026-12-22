@@ -28,7 +28,7 @@ export interface ChannelReceipt {
 }
 
 export interface ChannelState {
-  phase: 'idle' | 'preparing' | 'review' | 'funding' | 'pending' | 'confirming' | 'active' | 'paying' | 'paid' | 'canceled' | 'stopped';
+  phase: 'idle' | 'preparing' | 'review' | 'funding' | 'pending' | 'confirming' | 'active' | 'paying' | 'cleaning' | 'cleanup-failed' | 'paid' | 'canceled' | 'stopped';
   decision?: string;
   expiresAtMs?: number;
   review?: ChannelReview;

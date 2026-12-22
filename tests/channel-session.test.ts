@@ -12,10 +12,14 @@ const review = (): ChannelReview => ({
 const payment = { paymentHash: 'invoice', amountSat: 1000, channelId: '42' };
 const receipt = { paymentHash: 'invoice', feeSat: 0, balanceSat: 99000 };
 
-function fixture(options: { depth?: number; expired?: boolean; failed?: boolean; wrongReceipt?: boolean } = {}) {
+function fixture(options: {
+  depth?: number; expired?: boolean; failed?: boolean; wrongReceipt?: boolean;
+  routeFailed?: boolean; cleanupFailed?: boolean;
+} = {}) {
   const calls: string[] = [];
   const run: RunChannel = async steps => {
     const terms = review();
+    if (options.routeFailed) terms.requiredConfs = 6;
     if (options.expired) terms.expiresAtMs = Date.now() - 1;
     if (!await steps.approve(terms)) throw new Error('declined');
     calls.push('fund');
@@ -23,9 +27,12 @@ function fixture(options: { depth?: number; expired?: boolean; failed?: boolean;
     if (options.failed) throw new Error('internal failure');
     await steps.submitted();
     calls.push('mine');
-    await steps.active(options.depth ?? 1, payment);
+    steps.confirmed(options.depth ?? terms.requiredConfs);
+    if (options.routeFailed) throw new Error('No route');
+    await steps.active(payment);
     calls.push('pay');
-    return options.wrongReceipt ? { ...receipt, paymentHash: 'different' } : receipt;
+    steps.paid(options.wrongReceipt ? { ...receipt, paymentHash: 'different' } : receipt);
+    if (options.cleanupFailed) throw new Error('Cleanup failed');
   };
   const session = channelSession(run, () => {});
   const current = () => session.snapshot().channel;
@@ -87,6 +94,33 @@ test('unknown publication remains terminal with the last recorded wallet step', 
   await assert.rejects(choose('fund', decision));
   await assert.rejects(choose('start'));
   assert.deepEqual(calls, ['fund']);
+});
+
+test('a route failure preserves the observed six confirmations without enabling payment', async () => {
+  const { current, choose, calls } = fixture({ routeFailed: true });
+  await choose('start');
+  await choose('fund');
+  await choose('mine');
+  assert.equal(current().phase, 'stopped');
+  assert.equal(current().confirmations, 6);
+  assert.equal(current().payment, undefined);
+  assert.equal(current().decision, undefined);
+  await assert.rejects(choose('pay'));
+  assert.deepEqual(calls, ['fund', 'mine']);
+});
+
+test('a verified receipt survives cleanup failure without another payment decision', async () => {
+  const { current, choose, calls } = fixture({ cleanupFailed: true });
+  await choose('start');
+  await choose('fund');
+  await choose('mine');
+  const token = current().decision;
+  await choose('pay');
+  assert.equal(current().phase, 'cleanup-failed');
+  assert.deepEqual(current().receipt, receipt);
+  assert.equal(current().decision, undefined);
+  await assert.rejects(choose('pay', token));
+  assert.deepEqual(calls, ['fund', 'mine', 'pay']);
 });
 
 test('wrong confirmation depth blocks payment and a mismatched receipt cannot complete it', async () => {

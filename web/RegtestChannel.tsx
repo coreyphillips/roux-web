@@ -17,6 +17,8 @@ const phases: Record<ChannelState['phase'], [number, string, string]> = {
   confirming: [2, 'Checking activation', 'Waiting for the confirmed output, an active link and a direct route to the provider.'],
   active: [3, 'Your channel is active', 'Send one test payment to the Beignet provider through this channel. The direct route has no routing fee.'],
   paying: [3, 'Sending the payment', 'Waiting for LND to confirm the result. Do not submit again.'],
+  cleaning: [4, 'Payment verified', 'LND confirmed the payment. Shutting down the disposable nodes.'],
+  'cleanup-failed': [4, 'Payment complete', 'LND confirmed the payment. Cleanup could not be verified. Do not pay again.'],
   paid: [4, 'Payment complete', 'LND confirmed a direct payment through the new channel. The disposable nodes have shut down.'],
   canceled: [0, 'Session ended', 'The next step was canceled or expired. Ending a test cannot reverse a transaction already submitted.'],
   stopped: [0, 'Test interrupted', 'The last operation could not be verified. Its result may be unknown. This session cannot submit again.']

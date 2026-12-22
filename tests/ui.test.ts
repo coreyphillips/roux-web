@@ -106,3 +106,28 @@ test('channel preview stays in demo and has no submit or payment request', async
   assert.match(html, /href="https:\/\/github.com\/coreyphillips\/roux\/blob\/[^"]+\/docs\/lnd-opening.md"/);
   assert.doesNotMatch(html, /<form|<button|bitcoin:|bgnq=/);
 });
+
+test('verified payment and cleanup status are displayed separately', async () => {
+  const { RegtestChannel } = await import('../web/RegtestChannel.js');
+  for (const phase of ['cleaning', 'cleanup-failed', 'paid'] as const) {
+    const html = renderToStaticMarkup(createElement(RegtestChannel, {
+      state: {
+        phase, payment: { paymentHash: 'invoice', amountSat: 1000, channelId: '42' },
+        receipt: { paymentHash: 'invoice', feeSat: 0, balanceSat: 99000 },
+        review: {
+          requestId: 'request', point: 'tx:0', payerPoint: 'coin:1', recipient: 'lnd', provider: 'peer',
+          capacitySat: 150000, localBalanceSat: 100000, reserveSat: 1500, feeSat: 1000,
+          walletCostSat: 101000, requiredConfs: 6, expiryHeight: 2123, expiresAtMs: 1
+        },
+        confirmations: 6
+      },
+      offline: false, refresh: async () => {}
+    }));
+    assert.match(html, /Paid to Beignet/);
+    assert.match(html, /99,000 sats/);
+    assert.match(html, /6 of 6/);
+    assert.doesNotMatch(html, /Pay 1,000 sats/);
+    assert.equal(html.includes('nodes have shut down'), phase === 'paid');
+    assert.equal(html.includes('Cleanup could not be verified'), phase === 'cleanup-failed');
+  }
+});

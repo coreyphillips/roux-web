@@ -38,7 +38,7 @@ Stop the server with Ctrl+C. Run `npm run regtest:channel -- --six` for a fresh 
 
 ## If the test stops
 
-Each decision is single use. Funding and mining have up to five minutes each. Payment has two minutes. Ending the test before funding leaves the payer unsigned. Ending it after submission cannot undo a transaction. Always check the last saved wallet step and observed confirmations separately. A lost reply does not establish failure.
+Each decision is single use. Funding and mining have up to five minutes each. Payment has two minutes. Ending the test before funding leaves the payer unsigned. Ending it after submission cannot undo a transaction. Always check the last saved wallet step and observed confirmations separately. A lost reply does not establish failure. Confirmations remain visible if the route check fails. If cleanup fails after a verified payment, the receipt stays visible with a separate warning. Do not pay again.
 
 Browser refresh reconnects to the same running process. The test has no server restart recovery or persistent wallet. A fresh command starts an unrelated disposable chain. Do not adapt this cleanup policy to a real wallet. The [pilot decision](https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-pilot.md) lists the requirements for a separate implementation.
 

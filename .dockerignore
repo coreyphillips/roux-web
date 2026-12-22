@@ -2,6 +2,8 @@
 !package.json
 !package-lock.json
 !tsconfig*.json
+!channel.ts
+!regtest/session.ts
 !shared.ts
 !shared-wallet.ts
 !web/

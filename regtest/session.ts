@@ -5,11 +5,13 @@ import { PublicError } from '../shared.js';
 export interface ChannelDecisions {
   approve(review: ChannelReview): Promise<boolean>;
   submitted(): Promise<void>;
-  active(confirmations: number, payment: TestPayment): Promise<void>;
+  confirmed(confirmations: number): void;
+  active(payment: TestPayment): Promise<void>;
+  paid(receipt: ChannelReceipt): void;
   recorded(step: string): void;
 }
 
-export type RunChannel = (steps: ChannelDecisions) => Promise<ChannelReceipt>;
+export type RunChannel = (steps: ChannelDecisions) => Promise<void>;
 
 // One session owns one disposable chain. Browser reloads read this same session.
 // A failed call never creates another run or repeats an earlier decision.
@@ -44,7 +46,7 @@ export function channelSession(run: RunChannel, notify: () => void) {
 
   async function execute() {
     try {
-      const receipt = await run({
+      await run({
         approve(review) {
           if (state.phase !== 'preparing') throw new Error('Unexpected review');
           change({ review });
@@ -56,16 +58,31 @@ export function channelSession(run: RunChannel, notify: () => void) {
           change({ confirmations: 0 });
           if (!await pause('pending')) throw new Error('Mining stopped');
         },
-        async active(confirmations, payment) {
-          if (state.phase !== 'confirming' || confirmations !== state.review?.requiredConfs) throw new Error('Channel not confirmed');
-          change({ confirmations, payment });
+        confirmed(confirmations) {
+          if (state.phase !== 'confirming' || !Number.isSafeInteger(confirmations) || confirmations < 1) {
+            throw new Error('Unexpected confirmation');
+          }
+          change({ confirmations });
+        },
+        async active(payment) {
+          if (state.phase !== 'confirming' || !state.review || state.confirmations !== state.review.requiredConfs) {
+            throw new Error('Channel not confirmed');
+          }
+          change({ payment });
           if (!await pause('active', Date.now() + 120_000)) throw new Error('Payment stopped');
+        },
+        paid(receipt) {
+          if (state.phase !== 'paying' || !state.payment || state.payment.paymentHash !== receipt.paymentHash) {
+            throw new Error('Unexpected receipt');
+          }
+          change({ phase: 'cleaning', receipt });
         }
       });
-      if (state.phase !== 'paying' || state.payment?.paymentHash !== receipt.paymentHash) throw new Error('Unexpected receipt');
-      change({ phase: 'paid', receipt });
+      if (state.phase !== 'cleaning') throw new Error('Missing receipt');
+      change({ phase: 'paid' });
     } catch {
-      if (state.phase !== 'canceled') change({ phase: 'stopped', decision: undefined, expiresAtMs: undefined });
+      if (state.phase === 'canceled') return;
+      change({ phase: state.receipt ? 'cleanup-failed' : 'stopped', decision: undefined, expiresAtMs: undefined });
     }
   }
 
