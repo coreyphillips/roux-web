@@ -42,6 +42,7 @@ for (const mode of ['pages', 'browser']) {
         .map(name => readFileSync(dir + 'assets/' + name, 'utf8')).join('\n');
     }
     assert.doesNotMatch(code, /\/api\/events|['"`]\/api\/['"`]|ROUX_CONFIG|node:fs|node:net/);
+    assert.ok(!code.includes('Prepare channel') && !code.includes('Mine 1 block'), 'Local regtest controls leaked into static build');
     assert.match(code, /Grpc-Metadata-macaroon/);
     assert.match(code, /roux-vault-v1/);
     assert.ok(code.includes('providerSettlement'), 'The browser SDK reads settlement reports');

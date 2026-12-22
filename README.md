@@ -42,6 +42,7 @@ Roux Web talks directly to Beignet swap providers over secure WebSocket or Iroh 
 - [Standalone browser build](#standalone-browser-build)
 - [Run with Node.js](#run-with-nodejs)
 - [Configuration](#configuration)
+- [Liquidity](#liquidity)
 - [Docker](#docker)
 - [Development](#development)
 
@@ -191,6 +192,9 @@ Keep the server running during a swap. Closing a tab does not stop monitoring. A
 
 ### Liquidity
 
+To fund and spend through a real stock LND channel on a private test chain, follow the [connected regtest walkthrough](docs/channel-regtest.md). It uses a separate local command and disposable wallets.
+
+- **Channel** previews funding your own LND channel offline. In the browser choose **Advanced → Try offline demo**. The default Node.js server starts in demo mode. Open **Liquidity → Channel** and enter your LND node ID or URI and both contributions. The estimate assumes a 1,000 sat miner fee, zero service fee and 944 sats in provider commitment costs. It cannot verify the node or send funds. See the [Roux regtest guide](https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md) for confirmation and recovery details.
 - **Receive** requests a just-in-time inbound liquidity quote. Authorization requires the receiving node's own peer connection (a standalone Iroh connection can quote only). Configure zero-confirmation acceptance for the trusted provider first (LND requires a channel acceptor). After authorization, use the returned route hint and final CLTV to create the invoice on that node before the grant expires.
 - **Direct funding** checks a signed Beignet BIP 21 request containing `bgnq`. Review the receiver, peer addresses, amount, and maximum fee before confirming payment. The server tracks signed payments and reconciles them with the wallet. CLN can only verify funding inputs known to its wallet in this setup.
 

@@ -19,6 +19,8 @@
     "check": "tsc --noEmit",
     "build": "npm run check && tsc -p tsconfig.server.json && vite build web --outDir ../dist/web --emptyOutDir",
     "prepare": "npm run build",
+    "regtest:channel": "node --import tsx regtest/start.ts",
+    "check:regtest": "node ../roux/node_modules/typescript/bin/tsc -p regtest/tsconfig.json",
     "start": "node dist/server/index.js",
     "test": "tsx --test tests/*.test.ts",
     "build:browser": "npm run check && vite build web --mode browser --base ./ --outDir ../dist/browser --emptyOutDir",

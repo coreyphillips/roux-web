@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "strict": true, "noUnusedLocals": true, "module": "NodeNext", "moduleResolution": "NodeNext", "target": "ES2022",
+    "lib": ["ES2022"], "types": ["node", "mocha"], "typeRoots": ["../../beignet/node_modules/@types"],
+    "skipLibCheck": true, "noEmit": true, "esModuleInterop": true, "useUnknownInCatchVariables": false
+  },
+  "include": ["*.ts", "../../beignet/types/**/*.d.ts"]
+}

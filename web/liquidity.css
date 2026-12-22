@@ -40,8 +40,34 @@
 .liquidity pre { background: var(--wash); border-radius: 12px; padding: 14px; }
 .liquidity details { border-top: 1px solid var(--line); font-size: 14px; }
 .liquidity summary { cursor: pointer; padding-top: 14px; }
+.liquidity details h3 { font-size: inherit; margin-top: 16px; }
 .liquidity details p { margin-top: 10px; }
 @media (max-width: 440px) {
   .liq-tabs button { font-size: 13px; }
   .liq-tabs svg { display: none; }
+}
+
+.channel-intro, .channel-plan, .channel-amounts { display: grid; gap: 12px; }
+.channel-intro { gap: 5px; }
+.channel-recipient { font: 13px/1.5 monospace; word-break: break-all; }
+.channel-amounts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.channel-amounts label { align-content: end; }
+.channel-plan { border-radius: 14px; padding: 16px; background: var(--wash); }
+.channel-plan .row { flex-wrap: wrap; }
+.channel-plan strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+.channel-plan progress { appearance: none; width: 100%; height: 10px; overflow: hidden; border: 0; border-radius: 6px; background: var(--hot); }
+.channel-plan progress::-webkit-progress-bar { height: 100%; border: 0; background: var(--hot); }
+.channel-plan progress::-webkit-progress-value { background: var(--green); }
+.channel-plan progress::-moz-progress-bar { background: var(--green); }
+.channel-split { font-size: 13px; }
+.channel-split span { display: grid; gap: 2px; color: var(--green); }
+.channel-split span:last-child { text-align: right; color: var(--hot); }
+.channel-plan dl { border-block: 1px solid var(--line); padding-block: 14px; }
+.channel-plan dl > :nth-last-child(-n+2) { color: var(--ink); font-weight: 700; }
+.channel-plan .muted { font-size: 13px; }
+@media (max-width: 500px) {
+  .channel-amounts { grid-template-columns: 1fr; }
+  .channel-recipient { height: 87px; font-size: 16px; }
+  .channel-plan { padding: 12px; }
+  .liq-tabs-demo svg { display: none; }
 }

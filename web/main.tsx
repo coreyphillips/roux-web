@@ -10,6 +10,8 @@ import { External } from './ExternalSwap.js';
 import type { ExternalEngine } from './external.js';
 import { ThemePicker } from './ThemePicker.js';
 import { Setup } from './Setup.js';
+import type { ChannelState } from '../channel.js';
+import { RegtestChannel } from './RegtestChannel.js';
 import { Liquidity } from './Liquidity.js';
 import './style.css';
 
@@ -63,6 +65,7 @@ function Connections({connection: c, refresh}: {connection: Connection; refresh:
 function App() {
   const [hash, route] = useState(location.hash);
   const [state, update] = useState<Snapshot>();
+  const [channel, setChannel] = useState<ChannelState>();
   const [error, fail] = useState('');
   const [offline, setOffline] = useState(false);
   const sequence = useRef(0);
@@ -73,14 +76,15 @@ function App() {
   const refresh = useCallback(async () => {
     const version = ++sequence.current;
     try {
-      const snapshot = await request<Snapshot>('state');
+      const snapshot = await request<Snapshot | { channel: ChannelState }>('state');
       if (version !== sequence.current) return;
-      update(snapshot);
+      if ('channel' in snapshot) setChannel(snapshot.channel);
+      else update(snapshot);
       fail('');
       setOffline(false);
     } catch (e) {
       if (version !== sequence.current) return;
-      if (e instanceof SignInRequired) { update(undefined); fail(e.message); }
+      if (e instanceof SignInRequired) { update(undefined); setChannel(undefined); fail(e.message); }
       else setOffline(true);
     }
   }, []);
@@ -124,6 +128,7 @@ function App() {
     };
   }, [refresh]);
 
+  if (!browser && channel) return <RegtestChannel state={channel} offline={offline} refresh={refresh} />;
   const c = state?.connection;
   const external = browser && c?.mode === 'external';
   const demo = c?.mode === 'demo';

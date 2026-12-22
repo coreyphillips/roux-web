@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownLeft, Check, Copy, Send } from 'lucide-react';
+import { ArrowDownLeft, Check, Copy, Send, Cable } from 'lucide-react';
 import type { Connection } from '../shared.js';
 import type { FundingHistory, FundingQuote, Grant, JitQuote } from '../server/liquidity.js';
 import { post } from './api.js';
+import { channelPreview, sampleRecipient } from './channelPreview.js';
 import './liquidity.css';
 
 const sats = (amount: number) => amount.toLocaleString('en-US') + ' sats';
@@ -81,9 +82,69 @@ function History({ revision }: { revision: number }) {
   </section>;
 }
 
+export function OpeningBalance({ capacity, local }: { capacity: number; local: number }) {
+  return <>
+    <div className="row"><h2>Channel capacity</h2><strong>{sats(capacity)}</strong></div>
+    <progress aria-label="Your initial share of capacity" value={local} max={capacity} />
+    <div className="row channel-split">
+      <span>Your opening balance <b>{sats(local)}</b></span>
+      <span>Provider input <b>{sats(capacity - local)}</b></span>
+    </div>
+  </>;
+}
+
+export function ChannelPreview() {
+  const [recipient, setRecipient] = useState(sampleRecipient);
+  const [balance, setBalance] = useState('100000');
+  const [provider, setProvider] = useState('50000');
+  const plan = channelPreview(recipient, balance, provider);
+
+  return <>
+    <div className="channel-intro">
+      <h2>Fund your own LND channel</h2>
+      <p className="muted">Preview a single Bitcoin transaction from your wallet to your own LND node. This demo cannot verify a node or send funds.</p>
+    </div>
+    <label>Your LND node ID or URI
+      <textarea rows={2} className="channel-recipient" value={recipient} placeholder="02…@host:9735" autoComplete="off" spellCheck={false}
+        maxLength={512} onFocus={e => e.target.select()} onChange={e => setRecipient(e.target.value)} />
+    </label>
+    <div className="channel-amounts">
+      <NumberField title="Starting balance" value={balance} change={setBalance} />
+      <NumberField title="Provider contribution" value={provider} change={setProvider} />
+    </div>
+    {'error' in plan ? <p role="alert" className="error">{plan.error}</p> :
+      <div className="channel-plan" role="status">
+        <OpeningBalance capacity={plan.capacity} local={plan.local} />
+        <dl>
+          <dt>Your LND node</dt><dd><code>{plan.id.slice(0, 8)}…{plan.id.slice(-8)}</code></dd>
+          <dt>Balance above reserve</dt><dd>{sats(plan.local - plan.reserve)}</dd>
+          <dt>Miner fee</dt><dd>{sats(plan.minerFee)}</dd>
+          <dt>Service fee</dt><dd>0 sats</dd>
+          <dt>You pay</dt><dd>{sats(plan.total)}</dd>
+        </dl>
+        <p className="muted">Each side reserves {sats(plan.reserve)}. The provider also covers {sats(plan.commitmentCost)} for the commitment fee and anchors.
+          Payment fees and channel limits can reduce what you can spend.</p>
+      </div>}
+    <details>
+      <summary>How self-funding works</summary>
+      <h3>Who signs?</h3>
+      <p>The provider signs first. Your app checks both coins, the fee and the pending LND balance and saves a channel backup. Your wallet signs last and broadcasts.</p>
+      <h3>When can I pay?</h3>
+      <p>Wait until LND shows the channel as active. Your node sets the required confirmation count.</p>
+      <h3>What if opening or recovery stops?</h3>
+      <p>Do not pay again. A signed transaction can still confirm after a disconnect or cancellation. Keep the original records and wallet reservation.</p>
+      <p>This preview cannot recover funds. See the <a href="https://github.com/coreyphillips/roux/blob/feat/lnd-channel-receive/docs/lnd-opening.md" target="_blank" rel="noreferrer">Roux regtest recovery guide</a>.</p>
+    </details>
+  </>;
+}
+
+type Service = 'receive' | 'pay' | 'preview';
+
 export function Liquidity({ connection }: { connection: Connection }) {
   const demo = connection.mode === 'demo';
-  const [receive, setReceive] = useState(true);
+  const [service, setService] = useState<Service>('receive');
+  const receive = service === 'receive' || (!demo && service === 'preview');
+  const preview = demo && service === 'preview';
   const [amount, setAmount] = useState('100000');
   const [request, setRequest] = useState('');
   const [fee, setFee] = useState('1000');
@@ -98,14 +159,14 @@ export function Liquidity({ connection }: { connection: Connection }) {
   const review = jit || (funding && !openAmount ? funding : undefined);
   const done = result || grant;
 
-  function edit(next = receive) {
-    if (next !== receive || done) {
-      setAmount(next ? '100000' : '');
+  function edit(next = service) {
+    if (next !== service || done) {
+      setAmount(next === 'receive' ? '100000' : '');
       setRequest('');
-    } else if (!next) {
+    } else if (next === 'pay') {
       setAmount('');
     }
-    setReceive(next);
+    setService(next);
     setJit(undefined); setFunding(undefined); setResult(undefined); setGrant(undefined);
     setFailed('');
   }
@@ -142,15 +203,19 @@ export function Liquidity({ connection }: { connection: Connection }) {
         <h1>Liquidity</h1>
         <span className="pill">{demo ? 'Demo' : connection.mode === 'quotes' ? 'Quotes only' : connection.network}</span>
       </div>
-      <div className="liq-tabs" role="group" aria-label="Liquidity service">
-        <button disabled={busy} aria-pressed={receive} onClick={() => !receive && edit(true)}>
+      <div className={demo ? 'liq-tabs liq-tabs-demo' : 'liq-tabs'} role="group" aria-label="Liquidity service">
+        <button disabled={busy} aria-pressed={receive} onClick={() => !receive && edit('receive')}>
           <ArrowDownLeft size={17} /> Receive
         </button>
-        <button disabled={busy} aria-pressed={!receive} onClick={() => receive && edit(false)}>
+        <button disabled={busy} aria-pressed={service === 'pay'} onClick={() => service !== 'pay' && edit('pay')}>
           <Send size={16} /> Direct funding
         </button>
+        {demo && <button disabled={busy} aria-pressed={preview} onClick={() => !preview && edit('preview')}>
+          <Cable size={17} /> Channel
+        </button>}
       </div>
-      {!review && <form onSubmit={e => { e.preventDefault(); void submit(false); }}>
+      {preview && <ChannelPreview />}
+      {!preview && !review && <form onSubmit={e => { e.preventDefault(); void submit(false); }}>
         <fieldset disabled={busy}>
           {receive ? <>
             <p className="muted">Get a quote for just-in-time inbound liquidity. The sender pays the channel opening fee.</p>
@@ -211,6 +276,6 @@ export function Liquidity({ connection }: { connection: Connection }) {
         {done ? 'Start another' : 'Back'}
       </button>}
     </section>
-    {!receive && connection.mode !== 'quotes' && <History revision={revision} />}
+    {service === 'pay' && connection.mode !== 'quotes' && <History revision={revision} />}
   </div>;
 }
