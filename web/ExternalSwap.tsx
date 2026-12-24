@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
-  ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Clock3, Download, FlaskConical,
+  ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Clock3, Download, Eye, EyeOff, FlaskConical,
   History, KeyRound, Lock, Radio, Server, SlidersHorizontal, Wallet
 } from 'lucide-react';
 import { DirectionPicker, Destination, NetworkBadge } from './SwapFields.js';
@@ -55,6 +55,7 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
   const [slot, setSlot] = useState<Unlock['vault']>();
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [shown, show] = useState(false);
   const [error, fail] = useState<{text: string; at?: RefObject<HTMLElement | null>}>();
   const password = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
@@ -94,6 +95,7 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
       setBusy(false);
       return;
     }
+    show(false);
     if (password.current) password.current.value = '';
     if (repeat.current) repeat.current.value = '';
     try {
@@ -117,6 +119,9 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
   }
 
   const retry = !!review && engine.canCreate(review);
+  // A visible passphrase is a plain text field. Keep it away from spell checkers and autofill.
+  const secret = { type: shown ? 'text' : 'password', required: true, minLength: 12, autoComplete: 'off',
+    autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false };
   return <form onSubmit={submit} autoComplete="off" className="browser-connections recovery-form">
     <fieldset disabled={busy} className="setup">
       {!unlocked && slot && <>
@@ -125,9 +130,19 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
           ? 'Choose a new passphrase for the encrypted swap keys stored in this browser. Save it separately. Roux cannot reset it.'
           : 'Use your original passphrase, network and provider. Unlocking resumes monitoring and can broadcast outstanding claims.'}</p>
         {restore && <label>Latest encrypted backup<input type="file" name="backup" required /></label>}
-        <label>Recovery passphrase<input type="password" required ref={password} minLength={12}
-          autoComplete="off" placeholder="At least 12 characters" /></label>
-        {create && <label>Confirm passphrase<input type="password" required ref={repeat} minLength={12} autoComplete="off" /></label>}
+        <div className="swap-field">
+          <label htmlFor="passphrase">Recovery passphrase</label>
+          <div className="paste-field">
+            <input id="passphrase" ref={password} {...secret} placeholder="At least 12 characters"/>
+            <button type="button" aria-label={(shown ? 'Hide' : 'Show') + ' passphrase'} onClick={() => show(!shown)}>
+              {shown ? <EyeOff size={15}/> : <Eye size={15}/>} {shown ? 'Hide' : 'Show'}
+            </button>
+          </div>
+        </div>
+        {create && <div className="swap-field">
+          <label htmlFor="passphrase-repeat">Confirm passphrase</label>
+          <div className="paste-field"><input id="passphrase-repeat" ref={repeat} {...secret}/></div>
+        </div>}
         {mainnet(engine) && <>
           {hostedPages && <p className="mainnet-warning note">GitHub Pages shares storage with this account’s other sites. For isolation, use the standalone build on your own origin.</p>}
           <label className="browser-consent"><input type="checkbox" required name="accept"/>
