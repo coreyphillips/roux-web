@@ -17,7 +17,7 @@ registerHooks({
 });
 
 const { Settings } = await import('../web/ExternalSwap.js');
-const { Coin } = await import('../web/Swap.js');
+const { Coin, tabTitle } = await import('../web/Swap.js');
 
 const baseSwap: ExternalSwap = {
   id: '01'.repeat(32), amountSat: 100_000, feeSat: 500, invoiceSat: 100_500, createdAt: 1,
@@ -64,6 +64,19 @@ test('Settings locks provider and Esplora changes while an active swap is open',
   assert.match(activeHtml, /Active swaps are being monitored/);
   assert.match(activeHtml, /Lock recovery/);
   assert.doesNotMatch(activeHtml, /Network, provider and Esplora/);
+});
+
+test('the tab title follows the open swap and puts one that needs a decision first', () => {
+  const idle = 'Roux | Bitcoin swaps';
+  const done = { ...baseSwap, id: '02'.repeat(32), state: 'CLAIMED' };
+  const blocked = { ...baseSwap, id: '03'.repeat(32), action: 'attention' as const };
+  assert.equal(tabTitle([]), idle);
+  assert.equal(tabTitle([done]), idle);
+  assert.equal(tabTitle([baseSwap, done]), 'Confirming funding | Roux');
+  assert.equal(tabTitle([done], done.id), 'Swap complete | Roux');
+  assert.equal(tabTitle([baseSwap, { ...baseSwap, id: '04'.repeat(32) }]), '2 open swaps | Roux');
+  assert.equal(tabTitle([baseSwap, done, blocked], done.id), '(!) Needs attention | Roux');
+  assert.equal(tabTitle([{ ...blocked, state: 'CLAIMED' }]), idle);
 });
 
 test('Coin renders centered SVGs and receipt row CSS does not override coin alignment', () => {

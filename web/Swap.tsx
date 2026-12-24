@@ -35,6 +35,16 @@ export const title = (swap: Swap) =>
   swap.state === 'CLAIM_BROADCAST' && swap.lightningSettlement ? 'Confirming Bitcoin payout' :
   statuses[swap.state] ?? swap.state;
 
+// Swaps run while the user is in a wallet or another tab. Mirror the status
+// heading, starting with any open swap that needs a decision.
+export function tabTitle(swaps: Swap[], id?: string) {
+  const open = swaps.filter(s => !terminal.includes(s.state));
+  const urgent = open.find(s => s.action);
+  const shown = urgent ?? swaps.find(s => s.id === id) ?? (open.length === 1 ? open[0] : undefined);
+  const status = shown ? title(shown) : open.length ? open.length + ' open swaps' : '';
+  return status ? (urgent ? '(!) ' : '') + status + ' | Roux' : 'Roux | Bitcoin swaps';
+}
+
 // React rewrites a changed value after the focus event, which drops the selection.
 // Update the field first so new digits replace the amount instead of extending it.
 export function editAmount(field: HTMLInputElement, plain: string, update: (value: string) => void) {
