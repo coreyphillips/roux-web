@@ -11,7 +11,7 @@ import { hostedPages, networks, openedAsFile } from './browserSettings.js';
 import { ProviderFields, RestoreDefault } from './ProviderFields.js';
 import { rememberConfig, savedProviders, sessionOnly } from './providers.js';
 import { changeSession, startDemo } from './local.js';
-import { Activity, Coin, CopyValue, title } from './Swap.js';
+import { Activity, Coin, CopyValue, editAmount, title } from './Swap.js';
 import {
   createExternalEngine, defaults, esploraDefaults, finished, SwapInputError, parseAmount,
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Review, type Unlock
@@ -260,7 +260,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
               <input id="amount" aria-label="On-chain amount in sats" aria-describedby="amount-hint"
                 aria-invalid={!!amountError} required inputMode="numeric" placeholder="0" value={amount}
                 onChange={e => {fail(undefined); setAmount(e.target.value);}}
-                onFocus={e => {if (parseAmount(amount)) setAmount(amount.replaceAll(',', '')); e.target.select();}}
+                onFocus={e => editAmount(e.target, parseAmount(amount) ? amount.replaceAll(',', '') : amount, setAmount)}
                 onBlur={() => {
                   const n = Number(amount);
                   if (/^\d+$/.test(amount) && Number.isSafeInteger(n)) setAmount(n.toLocaleString('en-US'));
