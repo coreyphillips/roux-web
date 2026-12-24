@@ -1,5 +1,6 @@
 import { Check, Clock3, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react';
 import { finished, type ExternalEngine, type ExternalSwap } from './external.js';
+import { Reminders } from './Reminders.js';
 import { closeAdvice, fundingDepth, reason, transactionUrl } from './progress.js';
 
 type Props = {engine: ExternalEngine; swap: ExternalSwap};
@@ -75,5 +76,6 @@ export function SwapProgress({engine, swap}: Props) {
       {advice.safe ? <ShieldCheck size={18}/> : <Clock3 size={17}/>}
       <div><strong>{advice.title}</strong>{advice.text}</div>
     </div>
+    {!done && (swap.paymentSent || swap.previouslyFunded || swap.funded) && <Reminders/>}
   </>;
 }

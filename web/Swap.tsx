@@ -5,49 +5,16 @@ import {
 } from 'lucide-react';
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
 import { BackupButton } from './BrowserConnections.js';
+import { Reminders } from './Reminders.js';
 import { transactionUrl } from './progress.js';
+import { statuses, terminal, title, urgent } from './status.js';
 import { browser, post } from './api.js';
 import { changeSession } from './local.js';
 
 const format = (n: number) => n.toLocaleString('en-US');
 const sats = (n: number) => format(n) + ' sats';
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const terminal = ['CLAIMED', 'SETTLED', 'EXPIRED', 'CANCELLED', 'PAYMENT_FAILED', 'REFUNDED'];
-const statuses: Record<string, string> = {
-  CREATED: 'Preparing swap', PAYING: 'Lightning payment in progress', FUNDING: 'Confirming funding',
-  FUNDED: 'Contract funded', CLAIM_BROADCAST: 'Confirming claim', CLAIMED: 'Swap complete',
-  SETTLED: 'Swap complete', EXPIRED: 'Expired', CANCELLED: 'Cancelled', PAYMENT_FAILED: 'Payment failed',
-  REFUND_BROADCAST: 'Confirming refund', REFUNDED: 'Refund confirmed'
-};
-const refundable = (swap: Swap) => 'canRefund' in swap && !!swap.canRefund;
-const urgent = (swap: Swap) => !!swap.action || refundable(swap);
 const rail = (lightning: boolean) => lightning ? 'Lightning' : 'On-chain';
-export const title = (swap: Swap) =>
-  'unknownSpend' in swap && swap.unknownSpend ? 'Unrecognized spend' :
-  'providerRefunded' in swap && swap.providerRefunded ? 'Provider refunded' :
-  'deadline' in swap && swap.deadline ? 'Claim window closed' :
-  'publishing' in swap && swap.publishing ? 'Checking broadcast' :
-  refundable(swap) ? 'Refund available' :
-  'paymentSent' in swap && swap.paymentSent && !swap.action && 'funded' in swap && !swap.funded &&
-    ['PAYING', 'CREATED'].includes(swap.state) ? 'Watching for funding' :
-  'funded' in swap && swap.funded && !swap.action && swap.state === 'PAYING' ? 'Confirming funding' :
-  'funded' in swap && !swap.funded && !swap.action && ['PAYING','CREATED'].includes(swap.state)
-    ? swap.expiresAt <= Date.now() ? 'Offer expired' : 'Awaiting payment' :
-  'funded' in swap && swap.state === 'SETTLED' ? 'Provider claimed' : swap.action === 'confirm' ? 'Awaiting approval' :
-  swap.action ? 'Needs attention' :
-  swap.state === 'CLAIM_BROADCAST' && swap.lightningSettlement ? 'Confirming Bitcoin payout' :
-  statuses[swap.state] ?? swap.state;
-
-// Swaps run while the user is in a wallet or another tab. Mirror the status
-// heading, starting with any open swap that needs a decision.
-export function tabTitle(swaps: Swap[], id?: string) {
-  const open = swaps.filter(s => !terminal.includes(s.state));
-  const first = open.find(urgent);
-  const shown = first ?? swaps.find(s => s.id === id) ?? (open.length === 1 ? open[0] : undefined);
-  const status = shown ? title(shown) : open.length ? open.length + ' open swaps' : '';
-  return status ? (first ? '(!) ' : '') + status + ' | Roux' : 'Roux | Bitcoin swaps';
-}
-
 // React rewrites a changed value after the focus event, which drops the selection.
 // Update the field first so new digits replace the amount instead of extending it.
 export function editAmount(field: HTMLInputElement, plain: string, update: (value: string) => void) {
@@ -315,6 +282,7 @@ export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Co
     {action === 'checkFunding' && <p className="error" role="alert">Funding is uncertain. Check the wallet for an existing transaction. Do not send again. Roux will keep looking for the funding output.</p>}
     {action === 'attention' && <p className="error" role="alert">{browser ? 'Check the provider, LND and Esplora. Keep this tab open for recovery.' : 'Check the configured provider, wallet and Bitcoin Core. Keep the server running for recovery.'}</p>}
     {error && <p className="error" role="alert"><CircleAlert size={16} /> {error} Check the wallet and history before retrying.</p>}
+    {!demo && !done && !review && <Reminders monitors={browser}/>}
     {browser && !demo && !done && <>
       <p className="muted note">{review ? 'Save this contract and its keys before approving.' : 'Keep a fresh copy of your recovery vault.'}</p>
       <BackupButton />

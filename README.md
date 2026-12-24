@@ -66,7 +66,14 @@ Roux hides payment instructions when you switch away to another app. When you re
 - If you have not paid, choose **I haven't paid** and verify the payment window again. This reminder does not prove payment and an older backup can predate it, so always check your sending wallet before paying.
 
 > [!IMPORTANT]
-> **Keep the tab open, awake, and unlocked until the swap says it is safe to close.** The progress view shows the Bitcoin block height, funding confirmations, the reason for the current wait, and approximate times for block deadlines. Blocks can arrive faster or slower than these estimates. The tab title shows the swap status while you use another tab. **Check now** refreshes the chain without initiating a second payment.
+> **Keep the tab open, awake, and unlocked until the swap says it is safe to close.** The progress view shows the Bitcoin block height, funding confirmations, the reason for the current wait, and approximate times for block deadlines. Blocks can arrive faster or slower than these estimates. The tab title shows the swap status while you use another tab, starting with **(!)** when a swap needs attention or a refund is available. **Check now** refreshes the chain without initiating a second payment.
+
+Two optional reminders appear while a swap is open:
+
+- **Notify me when a swap finishes or needs me** uses browser notifications while you are in another tab or app. They show the status without amounts or addresses. Connection problems are reported only after five minutes. The tab must stay open. Chrome on Android and browser tabs on iPhone and iPad do not support these notifications, so the option is hidden there.
+- **Keep the screen awake while this tab is visible** helps monitoring continue on phones and laptops. It ends when no swaps are open and does not work while the tab is hidden.
+
+What to expect while you wait:
 
 - **Lightning to on-chain**: Lightning can stay pending while the provider holds the payment. Roux waits for one funding confirmation before revealing the payment secret in the Bitcoin claim. Providers running [Beignet's mempool watcher](https://github.com/coreyphillips/beignet/pull/2245) with a compatible chain backend can settle Lightning as soon as they verify the claim. Providers that check once per block can take longer.
 - **Settled per provider** means the provider reported settlement for your published claim. Check your sending wallet for the final Lightning result. **Check wallet** means Roux has no matching report yet. With an optional connected wallet, **Lightning settled** appears when Roux verifies the wallet's payment receipt. In either case, the Bitcoin payout may still be confirming.

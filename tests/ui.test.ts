@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { defaults, type ExternalEngine, type ExternalSwap } from '../web/external.js';
+import { tabTitle } from '../web/status.js';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -17,7 +18,7 @@ registerHooks({
 });
 
 const { Settings } = await import('../web/ExternalSwap.js');
-const { Activity, Coin, tabTitle } = await import('../web/Swap.js');
+const { Activity, Coin } = await import('../web/Swap.js');
 
 const baseSwap: ExternalSwap = {
   id: '01'.repeat(32), amountSat: 100_000, feeSat: 500, invoiceSat: 100_500, createdAt: 1,

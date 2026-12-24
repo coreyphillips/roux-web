@@ -11,7 +11,8 @@ import { hostedPages, networks, openedAsFile } from './browserSettings.js';
 import { ProviderFields, RestoreDefault } from './ProviderFields.js';
 import { rememberConfig, savedProviders, sessionOnly } from './providers.js';
 import { changeSession, startDemo } from './local.js';
-import { Activity, Coin, CopyValue, editAmount, title } from './Swap.js';
+import { Activity, Coin, CopyValue, editAmount } from './Swap.js';
+import { title } from './status.js';
 import {
   createExternalEngine, defaults, esploraDefaults, finished, SwapInputError, parseAmount,
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Review, type Unlock
