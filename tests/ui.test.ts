@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { defaults, type ExternalEngine, type ExternalSwap } from '../web/external.js';
+import { tabTitle } from '../web/status.js';
 
 registerHooks({
   load(url, context, nextLoad) {
@@ -17,7 +18,7 @@ registerHooks({
 });
 
 const { Settings } = await import('../web/ExternalSwap.js');
-const { Coin, tabTitle } = await import('../web/Swap.js');
+const { Activity, Coin } = await import('../web/Swap.js');
 
 const baseSwap: ExternalSwap = {
   id: '01'.repeat(32), amountSat: 100_000, feeSat: 500, invoiceSat: 100_500, createdAt: 1,
@@ -77,6 +78,11 @@ test('the tab title follows the open swap and puts one that needs a decision fir
   assert.equal(tabTitle([baseSwap, { ...baseSwap, id: '04'.repeat(32) }]), '2 open swaps | Roux');
   assert.equal(tabTitle([baseSwap, done, blocked], done.id), '(!) Needs attention | Roux');
   assert.equal(tabTitle([{ ...blocked, state: 'CLAIMED' }]), idle);
+  const refund = { ...baseSwap, direction: 'submarine' as const, state: 'FUNDED', canRefund: true };
+  assert.equal(tabTitle([refund, done], done.id), '(!) Refund available | Roux');
+  const row = renderToStaticMarkup(createElement(Activity, { swaps: [refund, done] }));
+  assert.match(row, /class="attention">Refund available/);
+  assert.match(row, /class="history-status">Swap complete/);
 });
 
 test('Coin renders centered SVGs and receipt row CSS does not override coin alignment', () => {

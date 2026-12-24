@@ -153,6 +153,10 @@ h1[tabindex="-1"]:focus {outline: none}
 .pair .row {padding: 12px 0; flex-wrap: wrap}
 .pair .row + .row, .metadata {border-top: 1px solid var(--line)}
 .pair b {font-size: 17px; font-weight: 650}
+.reminders {display: grid; gap: 4px; min-width: 0}
+.reminder {display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer}
+.reminder input {width: 18px; height: 18px; flex: none; margin: 1px 0; accent-color: var(--hot)}
+.reminders .error {margin: 0}
 .verified {justify-content: flex-start; color: var(--green); font-size: 13px; font-weight: 580}
 .steps {list-style: none; padding: 0; display: grid; gap: 12px; font-size: 14px}
 .steps li {justify-content: flex-start}

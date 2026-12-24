@@ -33,7 +33,8 @@ export function reason(s: ExternalSwap) {
   if (s.state === 'SETTLED') return 'The provider claimed the deposit with the invoice secret. Check your Lightning wallet to confirm receipt.';
   if (s.state === 'REFUNDED') return 'Bitcoin confirmed your refund. Check the refund address in your wallet.';
   if (['CANCELLED', 'PAYMENT_FAILED', 'EXPIRED'].includes(s.state)) return 'Check your wallet for the final payment status before starting another swap.';
-  if (s.shortSat !== undefined && s.state === 'CREATED') return 'The deposit of ' + s.shortSat.toLocaleString('en-US') + ' sats is too small. Do not top it up. Check for a refund after the timeout.';
+  if (s.shortSat !== undefined && s.state === 'CREATED') return 'The deposit of ' + s.shortSat.toLocaleString('en-US') + ' sats is too small. Do not top it up. ' +
+    (s.canRefund ? 'You can now request a refund.' : 'Check for a refund after the timeout.');
   if (s.previouslyFunded && !s.funded) return 'The deposit disappeared. Roux is looking for a replacement. Do not send again.';
   if (s.syncIssue || s.action === 'attention') return 'Roux could not verify the latest status. Check your connection. Do not pay again.';
   if (s.state === 'CLAIM_BROADCAST') return s.lightningSettlement === 'provider'
@@ -70,6 +71,9 @@ export function closeAdvice(s: ExternalSwap, otherOpen: boolean, chain?: { netwo
     return { title: 'Keep open until confirmed', text: 'The transaction can confirm with this tab closed. Roux needs it open and unlocked to retry or raise the fee.' };
   }
   if (s.deadline) return { title: 'Keep monitoring', text: 'Leave this tab open to detect a claim or provider refund.' };
+  if (s.canRefund) {
+    return { title: 'Keep this tab open and unlocked', text: 'The refund height has passed. If your invoice is unpaid, request the refund on this page.' };
+  }
   return { title: 'Keep this tab open and unlocked', text: s.direction === 'reverse'
     ? 'Roux must publish the claim before block ' + s.claimCutoff!.toLocaleString('en-US') + left(s.claimCutoff!) + '. If interrupted, reopen and unlock promptly.'
     : 'If payment fails, return to request a refund from block ' + s.refundHeight.toLocaleString('en-US') + left(s.refundHeight) + '. Refunds require your approval.' };

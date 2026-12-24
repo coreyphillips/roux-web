@@ -5,12 +5,14 @@ import type { Connection, Snapshot } from '../shared.js';
 import { BrowserConnections } from './BrowserConnections.js';
 import { currentSession, changeSession } from './local.js';
 import { browser, request, post, SignInRequired } from './api.js';
-import { Activity, Composer, CopyValue, Detail, tabTitle } from './Swap.js';
+import { Activity, Composer, CopyValue, Detail } from './Swap.js';
+import { tabTitle } from './status.js';
 import { External } from './ExternalSwap.js';
 import type { ExternalEngine } from './external.js';
 import { ThemePicker } from './ThemePicker.js';
 import { Setup } from './Setup.js';
 import { Liquidity } from './Liquidity.js';
+import { follow } from './alerts.js';
 import './style.css';
 
 const iconUrl = document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href;
@@ -72,6 +74,7 @@ function App() {
 
   const heading = tabTitle(offline || !state ? [] : state.swaps, id);
   useEffect(() => { document.title = heading; }, [heading]);
+  useEffect(() => { if (state && !offline) follow(state.swaps); }, [state, offline]);
 
   const refresh = useCallback(async () => {
     const version = ++sequence.current;

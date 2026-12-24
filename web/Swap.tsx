@@ -5,46 +5,16 @@ import {
 } from 'lucide-react';
 import type { Connection, Direction, Quote, Swap, Terms } from '../shared.js';
 import { BackupButton } from './BrowserConnections.js';
+import { Reminders } from './Reminders.js';
 import { transactionUrl } from './progress.js';
+import { statuses, terminal, title, urgent } from './status.js';
 import { browser, post } from './api.js';
 import { changeSession } from './local.js';
 
 const format = (n: number) => n.toLocaleString('en-US');
 const sats = (n: number) => format(n) + ' sats';
 const date = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const terminal = ['CLAIMED', 'SETTLED', 'EXPIRED', 'CANCELLED', 'PAYMENT_FAILED', 'REFUNDED'];
-const statuses: Record<string, string> = {
-  CREATED: 'Preparing swap', PAYING: 'Lightning payment in progress', FUNDING: 'Confirming funding',
-  FUNDED: 'Contract funded', CLAIM_BROADCAST: 'Confirming claim', CLAIMED: 'Swap complete',
-  SETTLED: 'Swap complete', EXPIRED: 'Expired', CANCELLED: 'Cancelled', PAYMENT_FAILED: 'Payment failed',
-  REFUND_BROADCAST: 'Confirming refund', REFUNDED: 'Refund confirmed'
-};
 const rail = (lightning: boolean) => lightning ? 'Lightning' : 'On-chain';
-export const title = (swap: Swap) =>
-  'unknownSpend' in swap && swap.unknownSpend ? 'Unrecognized spend' :
-  'providerRefunded' in swap && swap.providerRefunded ? 'Provider refunded' :
-  'deadline' in swap && swap.deadline ? 'Claim window closed' :
-  'publishing' in swap && swap.publishing ? 'Checking broadcast' :
-  'paymentSent' in swap && swap.paymentSent && !swap.action && 'funded' in swap && !swap.funded &&
-    ['PAYING', 'CREATED'].includes(swap.state) ? 'Watching for funding' :
-  'funded' in swap && swap.funded && !swap.action && swap.state === 'PAYING' ? 'Confirming funding' :
-  'funded' in swap && !swap.funded && !swap.action && ['PAYING','CREATED'].includes(swap.state)
-    ? swap.expiresAt <= Date.now() ? 'Offer expired' : 'Awaiting payment' :
-  'funded' in swap && swap.state === 'SETTLED' ? 'Provider claimed' : swap.action === 'confirm' ? 'Awaiting approval' :
-  swap.action ? 'Needs attention' :
-  swap.state === 'CLAIM_BROADCAST' && swap.lightningSettlement ? 'Confirming Bitcoin payout' :
-  statuses[swap.state] ?? swap.state;
-
-// Swaps run while the user is in a wallet or another tab. Mirror the status
-// heading, starting with any open swap that needs a decision.
-export function tabTitle(swaps: Swap[], id?: string) {
-  const open = swaps.filter(s => !terminal.includes(s.state));
-  const urgent = open.find(s => s.action);
-  const shown = urgent ?? swaps.find(s => s.id === id) ?? (open.length === 1 ? open[0] : undefined);
-  const status = shown ? title(shown) : open.length ? open.length + ' open swaps' : '';
-  return status ? (urgent ? '(!) ' : '') + status + ' | Roux' : 'Roux | Bitcoin swaps';
-}
-
 // React rewrites a changed value after the focus event, which drops the selection.
 // Update the field first so new digits replace the amount instead of extending it.
 export function editAmount(field: HTMLInputElement, plain: string, update: (value: string) => void) {
@@ -218,7 +188,7 @@ export function CopyValue({value, label, compactInvoice}: {value: string; label:
     <div className="row">
       {compactInvoice && result !== 'manual' ? <button type="button" className="back" aria-expanded={expanded}
         onClick={() => expand(!expanded)}>{expanded ? 'Hide invoice' : 'Show invoice'}</button> : <span>{label}</span>}
-      <button type="button" className="copy-action" aria-label={compactInvoice ? 'Copy invoice' : 'Copy ' + label} onClick={async () => {
+      <button type="button" className="copy-action" aria-label={result === 'copied' ? undefined : compactInvoice ? 'Copy invoice' : 'Copy ' + label} onClick={async () => {
         try { await navigator.clipboard.writeText(value); set('copied'); }
         catch { set('manual'); }
       }}>{result === 'copied' ? <><Check size={15}/> Copied</> : <><Copy size={15}/> {compactInvoice ? 'Copy invoice' : 'Copy'}</>}</button>
@@ -243,7 +213,7 @@ export function Activity({swaps, badge}: {swaps: Swap[]; badge?: ReactNode}) {
     {swaps.map(s => <a className="history-row" key={s.id} href={'#swap/' + s.id}>
       <Coin lightning={s.direction === 'reverse'} />
       <span><b><span className="visually-hidden">Send </span>{sats(s.direction === 'reverse' ? s.invoiceSat : s.amountSat)}</b><small>{rail(s.direction === 'reverse')} → {rail(s.direction !== 'reverse')}</small><small>{date(s.createdAt)}</small></span>
-      <span className={s.action ? 'attention' : 'history-status'}>{title(s)}</span>
+      <span className={urgent(s) ? 'attention' : 'history-status'}>{title(s)}</span>
       <ChevronRight size={16} />
     </a>)}
   </section>;
@@ -312,6 +282,7 @@ export function Detail({swap, connection, refresh}: {swap?: Swap; connection: Co
     {action === 'checkFunding' && <p className="error" role="alert">Funding is uncertain. Check the wallet for an existing transaction. Do not send again. Roux will keep looking for the funding output.</p>}
     {action === 'attention' && <p className="error" role="alert">{browser ? 'Check the provider, LND and Esplora. Keep this tab open for recovery.' : 'Check the configured provider, wallet and Bitcoin Core. Keep the server running for recovery.'}</p>}
     {error && <p className="error" role="alert"><CircleAlert size={16} /> {error} Check the wallet and history before retrying.</p>}
+    {!demo && !done && !review && <Reminders monitors={browser}/>}
     {browser && !demo && !done && <>
       <p className="muted note">{review ? 'Save this contract and its keys before approving.' : 'Keep a fresh copy of your recovery vault.'}</p>
       <BackupButton />

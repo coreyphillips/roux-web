@@ -484,10 +484,12 @@ export function createExternalEngine(
       if (!vault || !swaps || !sdk || !proposal || proposal !== reviewed) {
         throw new PublicError('Unlock recovery and review a fresh quote first.');
       }
-      proposal = undefined;
       const script = sdk.toOutputScript(reviewed.address, network);
       const terms = { amountSat: reviewed.amountSat, maxTotalFeeSat: reviewed.feeSat };
       await reconnect();
+      // A failed connection sends nothing, so the same review can be retried. From
+      // here on the provider may hold a contract even if no reply arrives.
+      proposal = undefined;
       if (reviewed.direction === 'reverse') {
         const swap = await swaps.reverse.create(pubkey, { ...terms, destinationScript: script, externalPayment: true });
         watch(swap);
@@ -600,6 +602,7 @@ export function createExternalEngine(
   const engine = {
     snapshot, close, reconnect, refresh, quote: blocked, prepare: blocked, confirm: blocked,
     config: Object.freeze({network, provider, chainUrl, ...(backupChainUrl ? { backupChainUrl } : {})}), review, unlock, create, backup, payment, markPaymentSent, refund,
+    canCreate(reviewed: Review) { return proposal === reviewed; },
     get unlocked() { return !!vault && !closing; },
     get working() { return !!busy; },
     get currentHeight() { return tip; },
