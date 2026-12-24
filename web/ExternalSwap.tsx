@@ -96,6 +96,8 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
         await engine.unlock({ vault: slot, passphrase, backup, acceptMainnet: form.has('accept') });
       }
       if (review && !restore) {
+        // Each attempt needs a fresh invoice. Do not refill the form after leaving it.
+        draft = { network: '', ...blank };
         const id = await engine.create(review);
         location.hash = 'swap/' + id;
       } else if (!location.hash.startsWith('#swap/')) {
@@ -163,18 +165,20 @@ function Totals({ data }: { data: Review | ExternalSwap }) {
   </>;
 }
 
+// Keep an unfinished form while the user checks Settings or History. Memory only.
+// Addresses and invoices must not reach browser storage or another network.
+const blank = { reverse: true, amount: '', invoice: '', destination: '', refund: '' };
+let draft = { network: '', ...blank };
+
 function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | undefined }) {
-  const [reverse, flip] = useState(true);
-  const [amount, setAmount] = useState('');
-  const [invoice, setInvoice] = useState('');
-  const [destination, setDestination] = useState('');
-  const [refund, setRefund] = useState('');
+  const network = engine.config.network;
+  const [form, setForm] = useState(() => draft.network === network ? draft : { network, ...blank });
+  const { reverse, amount, invoice, destination, refund } = form;
   const [review, setReview] = useState<Review>();
   const [protect, setProtect] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState<{field?: string; text: string}>();
   const address = reverse ? destination : refund;
-  const network = engine.config.network;
   const pending = engine.snapshot().swaps.filter(s => !finished(s));
   const file = openedAsFile();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -188,6 +192,15 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
   useEffect(() => {
     if (error?.field && !busy) document.getElementById(error.field)?.focus();
   }, [error, busy]);
+
+  useEffect(() => { draft = form; }, [form]);
+  // Merge into the latest form. A paste can finish after another field changes.
+  const update = (next: Partial<typeof blank>) => setForm(previous => ({ ...previous, ...next }));
+  const setAmount = (value: string) => update({amount: value});
+  function change(next: Partial<typeof blank>) {
+    fail(undefined);
+    update(next);
+  }
 
   async function request(e: FormEvent) {
     e.preventDefault();
@@ -253,13 +266,13 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
         : 'Pay on-chain to receive sats over Lightning.'}</p>
       <form autoComplete="off" onSubmit={request} className="browser-connections">
         <fieldset disabled={busy} className="setup">
-          <DirectionPicker reverse={reverse} toggle={() => {flip(!reverse); fail(undefined);}}/>
+          <DirectionPicker reverse={reverse} toggle={() => change({reverse: !reverse})}/>
           {reverse ? <div className="swap-field">
             <label htmlFor="amount">On-chain amount</label>
             <div className="amount-field">
               <input id="amount" aria-label="On-chain amount in sats" aria-describedby="amount-hint"
                 aria-invalid={!!amountError} required inputMode="numeric" placeholder="0" value={amount}
-                onChange={e => {fail(undefined); setAmount(e.target.value);}}
+                onChange={e => change({amount: e.target.value})}
                 onFocus={e => editAmount(e.target, parseAmount(amount) ? amount.replaceAll(',', '') : amount, setAmount)}
                 onBlur={() => {
                   const n = Number(amount);
@@ -271,11 +284,11 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
               {amountError || 'The miner fee is deducted from this amount.'}</p>
           </div> : <Destination key="invoice" id="invoice" label="Lightning invoice" multiline value={invoice}
             placeholder="Fixed-amount BOLT 11 invoice" error={error?.field === 'invoice' ? error.text : undefined}
-            onChange={value => {fail(undefined); setInvoice(value);}}
+            onChange={value => change({invoice: value})}
             hint="Use a fresh invoice with time for confirmation."/>}
           <Destination key={reverse ? 'receive' : 'refund'} id="address" label={reverse ? 'Bitcoin receive address' : 'Bitcoin refund address'}
             placeholder={addressHint} value={address} error={error?.field === 'address' ? error.text : undefined}
-            onChange={value => {fail(undefined); (reverse ? setDestination : setRefund)(value);}}
+            onChange={value => change(reverse ? {destination: value} : {refund: value})}
             hint={reverse ? undefined : 'For refunds if the invoice goes unpaid.'}/>
           {error && !error.field && <p role="alert" className="error">{error.text}</p>}
           <button type="submit" className="primary" disabled={busy || !address.trim() || !(reverse ? amount.trim() : invoice.trim())}>
