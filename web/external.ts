@@ -66,6 +66,20 @@ export class SwapInputError extends PublicError {
   constructor(readonly field: 'invoice' | 'address' | 'amount', message: string) { super(message); }
 }
 
+// Wallets often copy a BIP 21 link instead of a bare address or invoice. The
+// amount in the link is ignored because the review always shows the exact terms.
+// Required parameters are not understood here, so leave those for validation to reject.
+export function fromPaymentLink(value: string, part: 'address' | 'invoice') {
+  const text = value.trim();
+  const link = /^bitcoin:([^?]*)(?:\?(.*))?$/i.exec(text);
+  if (!link) return part === 'invoice' ? text.replace(/^lightning:/i, '') : text;
+  const params = [...new URLSearchParams(link[2])].map(([key, item]) => [key.toLowerCase(), item]);
+  if (params.some(([key]) => key.startsWith('req-'))) return text;
+  if (part === 'address') return link[1];
+  const invoices = params.filter(([key]) => key === 'lightning');
+  return invoices.length === 1 ? invoices[0][1] : text;
+}
+
 // Only whole sats with optional thousands separators. Never turn a decimal
 // comma, scientific notation or a truncated paste into a different amount.
 export function parseAmount(value: string) {
@@ -183,10 +197,10 @@ export function createExternalEngine(
       proposal = undefined;
       const lib = await init();
       const { direction } = input;
-      const address = input.address.trim();
+      const address = fromPaymentLink(input.address, 'address');
       try { lib.toOutputScript(address, network); }
       catch { throw new SwapInputError('address', 'Enter a native SegWit or Taproot address for ' + network + '.'); }
-      const invoice = direction === 'submarine' ? input.invoice.trim().replace(/^lightning:/i, '') : undefined;
+      const invoice = direction === 'submarine' ? fromPaymentLink(input.invoice, 'invoice') : undefined;
       const parsed = invoice === undefined ? undefined : validateInvoice(lib, invoice, network);
       const requested = direction === 'reverse' ? input.amountSat : safe(parsed!.amount);
       if (!Number.isSafeInteger(requested) || requested < 1 || requested > 2100000000000000) {

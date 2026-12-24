@@ -5,7 +5,7 @@ import { decodeRawTransaction, Network } from 'beignet';
 import { crypto, invoice, message, swaps } from 'beignet/lightning';
 import * as sdk from 'roux/browser';
 import { mainnetProvider } from '../shared.js';
-import { createExternalEngine, defaults, parseAmount, SwapInputError, type ExternalConfig } from '../web/external.js';
+import { createExternalEngine, defaults, fromPaymentLink, parseAmount, SwapInputError, type ExternalConfig } from '../web/external.js';
 import { preferredConfig, rememberConfig, removeProvider, saveProvider } from '../web/providers.js';
 
 const config = { network: 'mainnet', provider: mainnetProvider, chainUrl: 'https://chain.invalid/api' } as const;
@@ -409,6 +409,33 @@ test('field errors point to the offending input before any provider request', as
   await assert.rejects(engine.review({ direction: 'reverse', amountSat: 1000, address: testnet }), field('address'));
   await assert.rejects(engine.review({ direction: 'submarine', invoice: 'bad', address }), field('invoice'));
   assert.equal(network.dials, 0);
+});
+
+test('payment links copied from a wallet yield only the address or invoice', async t => {
+  const { start } = fixture(t);
+  const invoice = bolt11();
+  const link = 'bitcoin:' + address + '?amount=0.5&label=Savings&lightning=' + invoice;
+  assert.equal(fromPaymentLink(' ' + address + ' ', 'address'), address);
+  assert.equal(fromPaymentLink(link, 'address'), address);
+  assert.equal(fromPaymentLink(link, 'invoice'), invoice);
+  assert.equal(fromPaymentLink('BITCOIN:' + address.toUpperCase() + '?LIGHTNING=' + invoice.toUpperCase(), 'invoice'), invoice.toUpperCase());
+  assert.equal(fromPaymentLink('LIGHTNING:' + invoice, 'invoice'), invoice);
+  // Leave anything ambiguous or not understood unchanged so validation rejects it.
+  for (const text of ['bitcoin:' + address, link + '&lightning=' + invoice, link + '&req-example=1']) {
+    assert.equal(fromPaymentLink(text, 'invoice'), text);
+  }
+  assert.equal(fromPaymentLink(link + '&req-example=1', 'address'), link + '&req-example=1');
+
+  const engine = start();
+  const reverse = await engine.review({ direction: 'reverse', amountSat: 100_000, address: link });
+  assert.equal(reverse.address, address);
+  assert.equal(reverse.amountSat, 100_000);
+  const submarine = await engine.review({ direction: 'submarine', invoice: link, address: 'bitcoin:' + address });
+  assert.equal(submarine.address, address);
+  assert.equal(submarine.invoice, invoice);
+  assert.equal(submarine.invoiceSat, 100_000);
+  await assert.rejects(engine.review({ direction: 'reverse', amountSat: 100_000, address: 'bitcoin:' + testnet }), /for mainnet/);
+  await assert.rejects(engine.review({ direction: 'reverse', amountSat: 100_000, address: link + '&req-example=1' }), /for mainnet/);
 });
 
 test('external reviews validate network, invoice amount and lifetime without a wallet or vault', async t => {
