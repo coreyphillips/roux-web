@@ -19,12 +19,15 @@ const statuses: Record<string, string> = {
   SETTLED: 'Swap complete', EXPIRED: 'Expired', CANCELLED: 'Cancelled', PAYMENT_FAILED: 'Payment failed',
   REFUND_BROADCAST: 'Confirming refund', REFUNDED: 'Refund confirmed'
 };
+const refundable = (swap: Swap) => 'canRefund' in swap && !!swap.canRefund;
+const urgent = (swap: Swap) => !!swap.action || refundable(swap);
 const rail = (lightning: boolean) => lightning ? 'Lightning' : 'On-chain';
 export const title = (swap: Swap) =>
   'unknownSpend' in swap && swap.unknownSpend ? 'Unrecognized spend' :
   'providerRefunded' in swap && swap.providerRefunded ? 'Provider refunded' :
   'deadline' in swap && swap.deadline ? 'Claim window closed' :
   'publishing' in swap && swap.publishing ? 'Checking broadcast' :
+  refundable(swap) ? 'Refund available' :
   'paymentSent' in swap && swap.paymentSent && !swap.action && 'funded' in swap && !swap.funded &&
     ['PAYING', 'CREATED'].includes(swap.state) ? 'Watching for funding' :
   'funded' in swap && swap.funded && !swap.action && swap.state === 'PAYING' ? 'Confirming funding' :
@@ -39,10 +42,10 @@ export const title = (swap: Swap) =>
 // heading, starting with any open swap that needs a decision.
 export function tabTitle(swaps: Swap[], id?: string) {
   const open = swaps.filter(s => !terminal.includes(s.state));
-  const urgent = open.find(s => s.action);
-  const shown = urgent ?? swaps.find(s => s.id === id) ?? (open.length === 1 ? open[0] : undefined);
+  const first = open.find(urgent);
+  const shown = first ?? swaps.find(s => s.id === id) ?? (open.length === 1 ? open[0] : undefined);
   const status = shown ? title(shown) : open.length ? open.length + ' open swaps' : '';
-  return status ? (urgent ? '(!) ' : '') + status + ' | Roux' : 'Roux | Bitcoin swaps';
+  return status ? (first ? '(!) ' : '') + status + ' | Roux' : 'Roux | Bitcoin swaps';
 }
 
 // React rewrites a changed value after the focus event, which drops the selection.
@@ -243,7 +246,7 @@ export function Activity({swaps, badge}: {swaps: Swap[]; badge?: ReactNode}) {
     {swaps.map(s => <a className="history-row" key={s.id} href={'#swap/' + s.id}>
       <Coin lightning={s.direction === 'reverse'} />
       <span><b><span className="visually-hidden">Send </span>{sats(s.direction === 'reverse' ? s.invoiceSat : s.amountSat)}</b><small>{rail(s.direction === 'reverse')} → {rail(s.direction !== 'reverse')}</small><small>{date(s.createdAt)}</small></span>
-      <span className={s.action ? 'attention' : 'history-status'}>{title(s)}</span>
+      <span className={urgent(s) ? 'attention' : 'history-status'}>{title(s)}</span>
       <ChevronRight size={16} />
     </a>)}
   </section>;

@@ -92,7 +92,14 @@ test('shows the net claim output only for a published claim with a known fee', (
 test('receiving wallets must verify receipt and manual refunds stay distinct from successful swaps', () => {
   const sub = { ...original, direction: 'submarine' as const, state: 'FUNDED', fundingHeight: 1249 };
   assert.match(render(sub), /without this tab/);
-  assert.match(render({...sub, canRefund: true}), /paid or pending/);
+  const refundable = render({...sub, canRefund: true});
+  assert.match(refundable, /paid or pending/);
+  assert.match(refundable, /request the refund on this page/);
+  assert.doesNotMatch(refundable, /return to request a refund from block/);
+  const short = { ...sub, state: 'CREATED', funded: false, shortSat: 50_000, action: 'attention' as const };
+  assert.match(render(short), /refund after the timeout/);
+  assert.match(render({...short, canRefund: true}), /can now request a refund/);
+  assert.doesNotMatch(render({...short, canRefund: true}), /after the timeout/);
   assert.match(render({...sub, state: 'SETTLED', claimTxid}), /confirm receipt/);
   const refund = { ...sub, state: 'REFUND_BROADCAST', refundTxid: claimTxid };
   assert.deepEqual(transactions(refund), [['Funding', fundingTxid], ['Refund', claimTxid]]);
