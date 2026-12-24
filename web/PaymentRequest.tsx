@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { ArrowRight, Clock3, LoaderCircle } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { PublicError } from '../shared.js';
-import type { ExternalEngine, ExternalSwap, Payment } from './external.js';
+import { bitcoinAmount, type ExternalEngine, type ExternalSwap, type Payment } from './external.js';
 import { CopyValue } from './Swap.js';
 import './paymentRequest.css';
 
@@ -137,7 +137,10 @@ export function PaymentRequest({ engine, swap, backup }: Props) {
           : 'Send the exact amount once, in one output. Add your wallet’s network fee separately.'}</p>
       </div>
       <CopyValue compactInvoice={reverse} label={reverse ? 'Lightning invoice' : 'Deposit address'} value={pay.value}/>
-      {!reverse && <CopyValue label="Bitcoin payment request with amount" value={pay.uri}/>}
+      {!reverse && <>
+        <CopyValue label="Exact amount in BTC" value={bitcoinAmount(swap.amountSat)}/>
+        <CopyValue label="Bitcoin payment request with amount" value={pay.uri}/>
+      </>}
       <button type="button" className="primary" onClick={confirm}>I sent the payment</button>
     </> : step === 'checking' ? <p className="payment-check" role="status">
       <LoaderCircle size={18} className="spin"/> Checking payment window…

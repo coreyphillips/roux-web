@@ -108,9 +108,13 @@ function validateInvoice(sdk: SDK, invoice: string, network: RouxNetwork) {
   return { amount: facts.amountMsat / 1000n, expires: facts.expiresAt * 1000 };
 }
 
-export function bitcoinUri(address: string, amountSat: number) {
+export function bitcoinAmount(amountSat: number) {
   const digits = BigInt(amountSat).toString().padStart(9, '0');
-  return 'bitcoin:' + address + '?amount=' + digits.slice(0, -8) + '.' + digits.slice(-8);
+  return digits.slice(0, -8) + '.' + digits.slice(-8);
+}
+
+export function bitcoinUri(address: string, amountSat: number) {
+  return 'bitcoin:' + address + '?amount=' + bitcoinAmount(amountSat);
 }
 
 function blocked(): Promise<never> {

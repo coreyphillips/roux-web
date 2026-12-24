@@ -5,7 +5,9 @@ import { decodeRawTransaction, Network } from 'beignet';
 import { crypto, invoice, message, swaps } from 'beignet/lightning';
 import * as sdk from 'roux/browser';
 import { mainnetProvider } from '../shared.js';
-import { createExternalEngine, defaults, fromPaymentLink, parseAmount, SwapInputError, type ExternalConfig } from '../web/external.js';
+import {
+  bitcoinAmount, bitcoinUri, createExternalEngine, defaults, fromPaymentLink, parseAmount, SwapInputError, type ExternalConfig
+} from '../web/external.js';
 import { preferredConfig, rememberConfig, removeProvider, saveProvider } from '../web/providers.js';
 
 const config = { network: 'mainnet', provider: mainnetProvider, chainUrl: 'https://chain.invalid/api' } as const;
@@ -447,6 +449,13 @@ test('amounts outside the provider range point to the field and suggest the near
   await assert.rejects(engine.review({ direction: 'reverse', amountSat: 1_000_001, address }), limited('amount', 1_000_000));
   for (const amountMsat of [500_000n, 1_000_000_000n]) {
     await assert.rejects(engine.review({ direction: 'submarine', invoice: bolt11({ amountMsat }), address }), limited('invoice'));
+  }
+});
+
+test('the copied BTC amount matches the payment request exactly', () => {
+  for (const [sat, btc] of [[1, '0.00000001'], [100_350, '0.00100350'], [123_456_789, '1.23456789'], [2_100_000_000_000_000, '21000000.00000000']] as const) {
+    assert.equal(bitcoinAmount(sat), btc);
+    assert.equal(bitcoinUri(address, sat), 'bitcoin:' + address + '?amount=' + btc);
   }
 });
 
