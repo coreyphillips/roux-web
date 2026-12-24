@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { finished, type ExternalEngine, type ExternalSwap } from '../web/external.js';
-import { closeAdvice, fundingDepth, reason, resumeRoute, transactionUrl } from '../web/progress.js';
+import { blockTime, closeAdvice, fundingDepth, reason, resumeRoute, transactionUrl } from '../web/progress.js';
 import { SwapProgress, transactions } from '../web/SwapProgress.js';
 
 const fundingTxid = 'ab'.repeat(32);
@@ -99,6 +99,22 @@ test('receiving wallets must verify receipt and manual refunds stay distinct fro
   assert.ok(!closeAdvice(refund, false).safe);
   assert.match(render({...refund, state: 'REFUNDED'}), /Safe to close/);
   assert.match(render({...sub, state: 'CANCELLED', unknownSpend: true}), /Check both wallets/);
+});
+
+test('block deadlines include a conservative time estimate only while the chain height is fresh', () => {
+  for (const [blocks, text] of [
+    [1, 'about 10 minutes'], [5, 'about 50 minutes'], [6, 'about 1 hour'], [11, 'about 1 hour'],
+    [138, 'about 23 hours'], [287, 'about 47 hours'], [288, 'about 2 days']
+  ] as const) assert.equal(blockTime(blocks, 'mainnet'), text);
+  for (const blocks of [0, -1, NaN]) assert.equal(blockTime(blocks, 'mainnet'), undefined);
+  assert.equal(blockTime(6, 'regtest'), undefined);
+
+  // The tip is 1,250, the claim cutoff 1,350 and the refund height 1,400.
+  assert.match(render(original), /before block 1,350, about 16 hours from now\. If/);
+  assert.match(render({...original, direction: 'submarine'}), /from block 1,400, about 25 hours from now\. Refunds/);
+  assert.match(render(original, 121000), /before block 1,350\. If/);
+  assert.match(render(original, 0, 'regtest'), /before block 1,350\. If/);
+  assert.match(render({...original, claimCutoff: 1250}), /before block 1,250\. If/);
 });
 
 test('only valid transaction IDs on public networks have explorer links', () => {

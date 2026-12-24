@@ -17,7 +17,7 @@ import {
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Review, type Unlock
 } from './external.js';
 import { SwapProgress, transactions } from './SwapProgress.js';
-import { resumeRoute } from './progress.js';
+import { blockTime, resumeRoute } from './progress.js';
 import './external.css';
 
 type Props = { engine: ExternalEngine };
@@ -138,7 +138,8 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
   </form>;
 }
 
-function Totals({ data }: { data: Review | ExternalSwap }) {
+function Totals({ data, network }: { data: Review | ExternalSwap; network: string }) {
+  const wait = blockTime(data.confirmations, network);
   const reverse = data.direction === 'reverse';
   const estimated = 'estimatedClaimSat' in data;
   const fee = estimated ? data.estimatedClaimSat : 'claimFeeSat' in data ? data.claimFeeSat : undefined;
@@ -156,7 +157,7 @@ function Totals({ data }: { data: Review | ExternalSwap }) {
         <dt>On-chain amount</dt><dd>{sats(data.amountSat)}</dd>
         <dt>{estimated ? 'Estimated miner fee' : 'Claim fee'}</dt><dd>{sats(fee)}</dd>
       </>}
-      {!('funded' in data && data.funded) && <><dt>Funding confirmations</dt><dd>{data.confirmations}</dd></>}
+      {!('funded' in data && data.funded) && <><dt>Funding confirmations</dt><dd>{data.confirmations}{wait && ' · ' + wait}</dd></>}
     </dl>
     <p className="muted note">{reverse
       ? 'Your wallet may add a routing fee. The miner fee comes out of the on-chain amount and can reach ' + sats(data.claimCapSat!) + '.'
@@ -231,10 +232,10 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
       <NetworkBadge network={network}/></div>
     {protect ? <details className="review-summary">
       <summary><span>You send</span><b>{sats(reverse ? review.invoiceSat : review.amountSat)}</b><ChevronDown size={16}/></summary>
-      <Totals data={review}/>
+      <Totals data={review} network={network}/>
       {review.invoice && <CopyValue label="Receiving invoice" value={review.invoice}/>}
     </details> : <>
-      <Totals data={review}/>
+      <Totals data={review} network={network}/>
       {review.invoice && <CopyValue label="Receiving invoice" value={review.invoice}/>}
       <p className="notice note"><Clock3 size={17}/><span><strong>Keep this tab open.</strong> {review.invoice
         ? 'The provider gets your invoice and attempts payment after confirmation. If unpaid, request a refund after the timeout.'
@@ -332,7 +333,7 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
     <SwapProgress swap={swap} engine={engine}/>
     <details className="review-summary">
       <summary><span>Amounts and fees</span><b>{sats(swap.direction === 'reverse' ? swap.invoiceSat : swap.amountSat)}</b><ChevronDown size={16}/></summary>
-      <Totals data={swap}/>
+      <Totals data={swap} network={engine.config.network}/>
     </details>
     {swap.canRefund && <form className="browser-connections setup" onSubmit={refund}>
       <h2>Refund deposit</h2>
