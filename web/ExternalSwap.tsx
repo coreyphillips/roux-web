@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Clock3, Download, FlaskConical,
   History, KeyRound, Lock, Radio, Server, SlidersHorizontal, Wallet
@@ -55,9 +55,10 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
   const [slot, setSlot] = useState<Unlock['vault']>();
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState('');
+  const [error, fail] = useState<{text: string; at?: RefObject<HTMLElement | null>}>();
   const password = useRef<HTMLInputElement>(null);
   const repeat = useRef<HTMLInputElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   const restore = slot === 'restore';
   const unlocked = engine.unlocked;
   const create = slot === 'create';
@@ -67,23 +68,30 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
     engine.hasVault().then(saved => {
       if (active) setSlot(saved ? 'open' : review ? 'create' : 'restore');
     }).catch(() => {
-      if (active) { setBlocked(true); fail('Enable site storage and reload to save and recover swaps.'); }
+      if (active) { setBlocked(true); fail({text: 'Enable site storage and reload to save and recover swaps.'}); }
     });
     return () => { active = false; };
   }, [engine, unlocked, review]);
+
+  // The form is disabled while busy, which drops keyboard focus.
+  useEffect(() => {
+    if (busy) return;
+    const field = error?.at?.current;
+    field?.focus();
+    if (field instanceof HTMLInputElement) field.select();
+  }, [error, busy]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
-    fail('');
+    fail(undefined);
     const form = new FormData(e.currentTarget);
     const passphrase = password.current?.value ?? '';
     const repeated = repeat.current?.value;
     if (create && passphrase !== repeated) {
-      fail('The passphrases do not match. Re-enter the confirmation.');
+      fail({text: 'The passphrases do not match. Re-enter the confirmation.', at: repeat});
       setBusy(false);
-      repeat.current?.select();
       return;
     }
     if (password.current) password.current.value = '';
@@ -96,17 +104,19 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
         await engine.unlock({ vault: slot, passphrase, backup, acceptMainnet: form.has('accept') });
       }
       if (review && !restore) {
-        // Each attempt needs a fresh invoice. Do not refill the form after leaving it.
-        draft = { network: '', ...blank };
-        const id = await engine.create(review);
-        location.hash = 'swap/' + id;
+        try { location.hash = 'swap/' + await engine.create(review); }
+        finally {
+          // Once the provider may have seen the terms, the next swap needs a fresh invoice.
+          if (!engine.canCreate(review)) draft = { network: '', ...blank };
+        }
       } else if (!location.hash.startsWith('#swap/')) {
         location.hash = location.hash === '#resume' || restore ? resumeRoute(engine.snapshot().swaps, finished) : 'history';
       }
-    } catch (err) { fail(message(err)); }
+    } catch (err) { fail({text: message(err), at: engine.unlocked ? action : password}); }
     finally { setBusy(false); }
   }
 
+  const retry = !!review && engine.canCreate(review);
   return <form onSubmit={submit} autoComplete="off" className="browser-connections recovery-form">
     <fieldset disabled={busy} className="setup">
       {!unlocked && slot && <>
@@ -128,12 +138,12 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
       {review?.invoice && !restore && <label className="browser-consent"><input type="checkbox" required/>
         This is a fresh, unpaid invoice from my own wallet. I will use it only for this swap.
       </label>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {blocked ? null : error && unlocked ? <a className="secondary" href="#history">Check swap history</a> :
-        <button className="primary" disabled={busy || (!unlocked && !slot)}>{busy ? 'Verifying…' :
+      {error && <p className="error" role="alert">{error.text}</p>}
+      {blocked ? null : error && unlocked && !retry ? <a className="secondary" href="#history">Check swap history</a> :
+        <button className="primary" ref={action} disabled={busy || (!unlocked && !slot)}>{busy ? 'Verifying…' :
           !slot && !unlocked ? 'Checking saved swaps…' : restore ? 'Restore swaps' : review ? 'Create swap' : 'Resume swaps'} <ArrowRight size={18}/></button>}
       {onBack && <button type="button" className="secondary" onClick={onBack}>Edit swap</button>}
-      {create && <a href="#restore" className="text-link">Restore an existing backup</a>}
+      {create && !unlocked && <a href="#restore" className="text-link">Restore an existing backup</a>}
     </fieldset>
   </form>;
 }
@@ -191,7 +201,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
   }, [review, protect]);
 
   useEffect(() => {
-    if (error?.field && !busy) document.getElementById(error.field)?.focus();
+    if (error && !busy) document.getElementById(error.field ?? 'review-swap')?.focus();
   }, [error, busy]);
 
   useEffect(() => { draft = form; }, [form]);
@@ -298,7 +308,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
             onChange={value => change(reverse ? {destination: value} : {refund: value})}
             hint={reverse ? undefined : 'For refunds if the invoice goes unpaid.'}/>
           {error && !error.field && <p role="alert" className="error">{error.text}</p>}
-          <button type="submit" className="primary" disabled={busy || !address.trim() || !(reverse ? amount.trim() : invoice.trim())}>
+          <button type="submit" id="review-swap" className="primary" disabled={busy || !address.trim() || !(reverse ? amount.trim() : invoice.trim())}>
             {busy ? 'Getting live quote…' : 'Review swap'} <ArrowRight size={19}/>
           </button>
         </fieldset>

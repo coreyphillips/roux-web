@@ -55,7 +55,7 @@ function fixture(t: TestContext) {
   } });
   const unexpected: string[] = [];
   const network = {
-    tip: height, heightReads: 0, dials: 0, disconnected: false, unavailable: false,
+    tip: height, heightReads: 0, dials: 0, disconnected: false, refusing: false, mute: false, unavailable: false,
     deposit: undefined as ReturnType<typeof fundingTransaction> | undefined,
     claim: undefined as ReturnType<typeof transaction> | undefined, loseReply: false, broadcasts: 0,
     settledClaimTxid: undefined as string | undefined
@@ -102,7 +102,12 @@ function fixture(t: TestContext) {
   class Peer extends sdk.BrowserPeerLink {
     connected = false;
     callbacks = new Set<(frame: sdk.ICustomMessage) => void>();
-    override async connectNode() { network.dials++; network.disconnected = false; this.connected = true; }
+    override async connectNode() {
+      network.dials++;
+      if (network.refusing) throw new Error('Private peer error');
+      network.disconnected = false;
+      this.connected = true;
+    }
     override isPeerConnected() { return this.connected && !network.disconnected; }
     override onCustomMessage(cb: (frame: sdk.ICustomMessage) => void) {
       this.callbacks.add(cb);
@@ -111,6 +116,7 @@ function fixture(t: TestContext) {
     override sendCustomMessage(peerPubkey: string, subtype: number, payload: Buffer) {
       const data = Buffer.from(payload);
       const reply = (kind: number, bytes: Buffer) => {
+        if (network.mute) return;
         for (const cb of this.callbacks) cb({
           version: message.BEIGNET_CUSTOM_PROTOCOL_VERSION, peerPubkey, subtype: kind, payload: sdk.Buffer.from(bytes)
         });
@@ -411,6 +417,29 @@ test('field errors point to the offending input before any provider request', as
   await assert.rejects(engine.review({ direction: 'reverse', amountSat: 1000, address: testnet }), field('address'));
   await assert.rejects(engine.review({ direction: 'submarine', invoice: 'bad', address }), field('invoice'));
   assert.equal(network.dials, 0);
+});
+
+test('an unreachable provider keeps the review for a retry, but a sent request never does', needsLocks, async t => {
+  const { start, network, offered } = fixture(t);
+  const engine = start();
+  const review = await engine.review({ direction: 'submarine', invoice: bolt11(), address });
+  await engine.unlock({ ...access, vault: 'create' });
+  assert.ok(engine.canCreate(review));
+  network.disconnected = network.refusing = true;
+  await assert.rejects(engine.create(review), /Cannot reach/);
+  assert.equal(offered.creates, 0);
+  assert.equal(engine.snapshot().swaps.length, 0);
+  assert.ok(engine.canCreate(review));
+  assert.ok(!engine.canCreate({ ...review }));
+  network.refusing = false;
+  network.mute = true;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lost = assert.rejects(engine.create(review), /Check history/);
+  for (let i = 0; i < 20; i++) { await new Promise(setImmediate); t.mock.timers.tick(60_000); }
+  await lost;
+  t.mock.timers.reset();
+  assert.ok(!engine.canCreate(review));
+  await assert.rejects(engine.create(review), /review a fresh quote/);
 });
 
 test('payment links copied from a wallet yield only the address or invoice', async t => {
