@@ -221,7 +221,7 @@ export function CopyValue({value, label, compactInvoice}: {value: string; label:
     <div className="row">
       {compactInvoice && result !== 'manual' ? <button type="button" className="back" aria-expanded={expanded}
         onClick={() => expand(!expanded)}>{expanded ? 'Hide invoice' : 'Show invoice'}</button> : <span>{label}</span>}
-      <button type="button" className="copy-action" aria-label={compactInvoice ? 'Copy invoice' : 'Copy ' + label} onClick={async () => {
+      <button type="button" className="copy-action" aria-label={result === 'copied' ? undefined : compactInvoice ? 'Copy invoice' : 'Copy ' + label} onClick={async () => {
         try { await navigator.clipboard.writeText(value); set('copied'); }
         catch { set('manual'); }
       }}>{result === 'copied' ? <><Check size={15}/> Copied</> : <><Copy size={15}/> {compactInvoice ? 'Copy invoice' : 'Copy'}</>}</button>
