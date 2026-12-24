@@ -438,6 +438,18 @@ test('payment links copied from a wallet yield only the address or invoice', asy
   await assert.rejects(engine.review({ direction: 'reverse', amountSat: 100_000, address: link + '&req-example=1' }), /for mainnet/);
 });
 
+test('amounts outside the provider range point to the field and suggest the nearest limit', async t => {
+  const { start } = fixture(t);
+  const engine = start();
+  const limited = (field: string, nearestSat?: number) => (error: unknown) => error instanceof SwapInputError &&
+    error.field === field && error.nearestSat === nearestSat && /between 1,000 and 1,000,000 sats/.test(error.message);
+  await assert.rejects(engine.review({ direction: 'reverse', amountSat: 999, address }), limited('amount', 1_000));
+  await assert.rejects(engine.review({ direction: 'reverse', amountSat: 1_000_001, address }), limited('amount', 1_000_000));
+  for (const amountMsat of [500_000n, 1_000_000_000n]) {
+    await assert.rejects(engine.review({ direction: 'submarine', invoice: bolt11({ amountMsat }), address }), limited('invoice'));
+  }
+});
+
 test('external reviews validate network, invoice amount and lifetime without a wallet or vault', async t => {
   const { start, saved, offered } = fixture(t);
   const engine = start();

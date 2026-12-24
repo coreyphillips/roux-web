@@ -57,13 +57,16 @@ function safe(value: bigint) {
   return Number(value);
 }
 
-function range(min: bigint, max: bigint) {
-  return new PublicError('The provider needs an on-chain amount between ' +
-    min.toLocaleString('en-US') + ' and ' + max.toLocaleString('en-US') + ' sats.');
+export class SwapInputError extends PublicError {
+  // nearestSat is the closest accepted amount, when a different amount would fix the error.
+  constructor(readonly field: 'invoice' | 'address' | 'amount', message: string, readonly nearestSat?: number) { super(message); }
 }
 
-export class SwapInputError extends PublicError {
-  constructor(readonly field: 'invoice' | 'address' | 'amount', message: string) { super(message); }
+// A maximum of zero means the provider has not set one.
+function range(field: 'invoice' | 'amount', amount: bigint, min: bigint, max: bigint) {
+  return new SwapInputError(field, 'The provider needs an on-chain amount ' + (max
+    ? 'between ' + min.toLocaleString('en-US') + ' and ' + max.toLocaleString('en-US')
+    : 'of at least ' + min.toLocaleString('en-US')) + ' sats.', field === 'amount' ? safe(amount < min ? min : max) : undefined);
 }
 
 // Wallets often copy a BIP 21 link instead of a bare address or invoice. The
@@ -217,15 +220,17 @@ export function createExternalEngine(
         if (!limits.accepted) throw new PublicError('The provider is not offering this swap direction.');
         const { minSwapSat: min, maxSwapSat: max } = limits;
         amount = await lib.submarineOnchainFor(parsed.amount, async probe => {
-          if (max && probe > max) throw range(min, max);
+          if (max && probe > max) throw range('invoice', probe, min, max);
           const q = await quote(probe < min ? min : probe);
           if (!q.accepted) throw new PublicError('Provider declined this amount. Try a different invoice or provider.');
           return q.totalFeeSat;
         }, 0n);
-        if (amount < min || (max && amount > max)) throw range(min, max);
+        if (amount < min || (max && amount > max)) throw range('invoice', amount, min, max);
       }
       const q = await quote(amount);
-      if (amount < q.minSwapSat || (q.maxSwapSat && amount > q.maxSwapSat)) throw range(q.minSwapSat, q.maxSwapSat);
+      if (amount < q.minSwapSat || (q.maxSwapSat && amount > q.maxSwapSat)) {
+        throw range(parsed ? 'invoice' : 'amount', amount, q.minSwapSat, q.maxSwapSat);
+      }
       if (!q.accepted || !q.withinPolicy) throw new PublicError('No quote within the swap limits. Try another amount or provider.');
       if (parsed && parsed.expires - Date.now() < q.invoiceExpirySeconds * 1000) {
         throw new PublicError('Use a fresh invoice with more than ' + Math.ceil(q.invoiceExpirySeconds / 60) + ' minutes remaining.');

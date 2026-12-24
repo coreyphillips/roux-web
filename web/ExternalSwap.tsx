@@ -177,7 +177,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
   const [review, setReview] = useState<Review>();
   const [protect, setProtect] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState<{field?: string; text: string}>();
+  const [error, fail] = useState<{field?: string; text: string; nearestSat?: number}>();
   const address = reverse ? destination : refund;
   const pending = engine.snapshot().swaps.filter(s => !finished(s));
   const file = openedAsFile();
@@ -217,7 +217,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
         : { direction: 'submarine', invoice, address });
       setReview(result);
     } catch (err) {
-      fail({text: message(err), field: err instanceof SwapInputError ? err.field : undefined});
+      fail({text: message(err), ...(err instanceof SwapInputError && {field: err.field, nearestSat: err.nearestSat})});
     } finally { setBusy(false); }
   }
 
@@ -282,6 +282,12 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
             </div>
             <p id="amount-hint" role={amountError ? 'alert' : undefined} className={amountError ? 'error' : 'muted note'}>
               {amountError || 'The miner fee is deducted from this amount.'}</p>
+            {amountError && error?.nearestSat && <button type="button" className="use-amount" onClick={e => {
+              const form = e.currentTarget.form;
+              change({amount: error.nearestSat!.toLocaleString('en-US')});
+              // This button is about to disappear. Keep keyboard focus on the next step.
+              form?.querySelector<HTMLElement>('[type=submit]')?.focus();
+            }}>Use {sats(error.nearestSat)}</button>}
           </div> : <Destination key="invoice" id="invoice" label="Lightning invoice" multiline value={invoice}
             placeholder="Fixed-amount BOLT 11 invoice" error={error?.field === 'invoice' ? error.text : undefined}
             onChange={value => change({invoice: value})}
