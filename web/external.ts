@@ -57,13 +57,30 @@ function safe(value: bigint) {
   return Number(value);
 }
 
-function range(min: bigint, max: bigint) {
-  return new PublicError('The provider needs an on-chain amount between ' +
-    min.toLocaleString('en-US') + ' and ' + max.toLocaleString('en-US') + ' sats.');
+export class SwapInputError extends PublicError {
+  // nearestSat is the closest accepted amount, when a different amount would fix the error.
+  constructor(readonly field: 'invoice' | 'address' | 'amount', message: string, readonly nearestSat?: number) { super(message); }
 }
 
-export class SwapInputError extends PublicError {
-  constructor(readonly field: 'invoice' | 'address' | 'amount', message: string) { super(message); }
+// A maximum of zero means the provider has not set one.
+function range(field: 'invoice' | 'amount', amount: bigint, min: bigint, max: bigint) {
+  return new SwapInputError(field, 'The provider needs an on-chain amount ' + (max
+    ? 'between ' + min.toLocaleString('en-US') + ' and ' + max.toLocaleString('en-US')
+    : 'of at least ' + min.toLocaleString('en-US')) + ' sats.', field === 'amount' ? safe(amount < min ? min : max) : undefined);
+}
+
+// Wallets often copy a BIP 21 link instead of a bare address or invoice. The
+// amount in the link is ignored because the review always shows the exact terms.
+// Required parameters are not understood here, so leave those for validation to reject.
+export function fromPaymentLink(value: string, part: 'address' | 'invoice') {
+  const text = value.trim();
+  const link = /^bitcoin:([^?]*)(?:\?(.*))?$/i.exec(text);
+  if (!link) return part === 'invoice' ? text.replace(/^lightning:/i, '') : text;
+  const params = [...new URLSearchParams(link[2])].map(([key, item]) => [key.toLowerCase(), item]);
+  if (params.some(([key]) => key.startsWith('req-'))) return text;
+  if (part === 'address') return link[1];
+  const invoices = params.filter(([key]) => key === 'lightning');
+  return invoices.length === 1 ? invoices[0][1] : text;
 }
 
 // Only whole sats with optional thousands separators. Never turn a decimal
@@ -91,9 +108,13 @@ function validateInvoice(sdk: SDK, invoice: string, network: RouxNetwork) {
   return { amount: facts.amountMsat / 1000n, expires: facts.expiresAt * 1000 };
 }
 
-export function bitcoinUri(address: string, amountSat: number) {
+export function bitcoinAmount(amountSat: number) {
   const digits = BigInt(amountSat).toString().padStart(9, '0');
-  return 'bitcoin:' + address + '?amount=' + digits.slice(0, -8) + '.' + digits.slice(-8);
+  return digits.slice(0, -8) + '.' + digits.slice(-8);
+}
+
+export function bitcoinUri(address: string, amountSat: number) {
+  return 'bitcoin:' + address + '?amount=' + bitcoinAmount(amountSat);
 }
 
 function blocked(): Promise<never> {
@@ -183,10 +204,10 @@ export function createExternalEngine(
       proposal = undefined;
       const lib = await init();
       const { direction } = input;
-      const address = input.address.trim();
+      const address = fromPaymentLink(input.address, 'address');
       try { lib.toOutputScript(address, network); }
       catch { throw new SwapInputError('address', 'Enter a native SegWit or Taproot address for ' + network + '.'); }
-      const invoice = direction === 'submarine' ? input.invoice.trim().replace(/^lightning:/i, '') : undefined;
+      const invoice = direction === 'submarine' ? fromPaymentLink(input.invoice, 'invoice') : undefined;
       const parsed = invoice === undefined ? undefined : validateInvoice(lib, invoice, network);
       const requested = direction === 'reverse' ? input.amountSat : safe(parsed!.amount);
       if (!Number.isSafeInteger(requested) || requested < 1 || requested > 2100000000000000) {
@@ -203,15 +224,17 @@ export function createExternalEngine(
         if (!limits.accepted) throw new PublicError('The provider is not offering this swap direction.');
         const { minSwapSat: min, maxSwapSat: max } = limits;
         amount = await lib.submarineOnchainFor(parsed.amount, async probe => {
-          if (max && probe > max) throw range(min, max);
+          if (max && probe > max) throw range('invoice', probe, min, max);
           const q = await quote(probe < min ? min : probe);
           if (!q.accepted) throw new PublicError('Provider declined this amount. Try a different invoice or provider.');
           return q.totalFeeSat;
         }, 0n);
-        if (amount < min || (max && amount > max)) throw range(min, max);
+        if (amount < min || (max && amount > max)) throw range('invoice', amount, min, max);
       }
       const q = await quote(amount);
-      if (amount < q.minSwapSat || (q.maxSwapSat && amount > q.maxSwapSat)) throw range(q.minSwapSat, q.maxSwapSat);
+      if (amount < q.minSwapSat || (q.maxSwapSat && amount > q.maxSwapSat)) {
+        throw range(parsed ? 'invoice' : 'amount', amount, q.minSwapSat, q.maxSwapSat);
+      }
       if (!q.accepted || !q.withinPolicy) throw new PublicError('No quote within the swap limits. Try another amount or provider.');
       if (parsed && parsed.expires - Date.now() < q.invoiceExpirySeconds * 1000) {
         throw new PublicError('Use a fresh invoice with more than ' + Math.ceil(q.invoiceExpirySeconds / 60) + ' minutes remaining.');

@@ -35,6 +35,24 @@ export const title = (swap: Swap) =>
   swap.state === 'CLAIM_BROADCAST' && swap.lightningSettlement ? 'Confirming Bitcoin payout' :
   statuses[swap.state] ?? swap.state;
 
+// Swaps run while the user is in a wallet or another tab. Mirror the status
+// heading, starting with any open swap that needs a decision.
+export function tabTitle(swaps: Swap[], id?: string) {
+  const open = swaps.filter(s => !terminal.includes(s.state));
+  const urgent = open.find(s => s.action);
+  const shown = urgent ?? swaps.find(s => s.id === id) ?? (open.length === 1 ? open[0] : undefined);
+  const status = shown ? title(shown) : open.length ? open.length + ' open swaps' : '';
+  return status ? (urgent ? '(!) ' : '') + status + ' | Roux' : 'Roux | Bitcoin swaps';
+}
+
+// React rewrites a changed value after the focus event, which drops the selection.
+// Update the field first so new digits replace the amount instead of extending it.
+export function editAmount(field: HTMLInputElement, plain: string, update: (value: string) => void) {
+  field.value = plain;
+  field.select();
+  update(plain);
+}
+
 export function Coin({lightning}: {lightning: boolean}) {
   return <span className={'coin ' + (lightning ? 'bolt' : 'bitcoin')}>
     {lightning ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -122,7 +140,7 @@ export function Composer({connection, swaps, refresh}: {connection: Connection; 
           format(current.invoiceSat) : valid && !error && !current ? '…' : '–'}</output> :
           <input aria-label={label + ' on-chain in sats'} className="amount" type="text" inputMode="numeric"
             disabled={busy} autoComplete="off" value={input} placeholder="0"
-            onFocus={e => {setInput(input.replaceAll(',', '')); e.target.select();}}
+            onFocus={e => editAmount(e.target, input.replaceAll(',', ''), setInput)}
             onChange={e => {
               const raw = e.target.value;
               if (/^(?:[0-9]{0,16}|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(raw)) setInput(raw.replaceAll(',', ''));

@@ -16,6 +16,14 @@ export function fundingDepth(s: ExternalSwap, tip?: number) {
   if (s.fundingHeight > 0 && s.fundingHeight <= tip) return tip - s.fundingHeight + 1;
 }
 
+// Bitcoin averages one block every ten minutes. Round down to keep deadline
+// estimates conservative. Regtest blocks are mined on demand.
+export function blockTime(blocks: number, network: string) {
+  if (network === 'regtest' || !Number.isSafeInteger(blocks) || blocks < 1) return;
+  const [count, unit] = blocks < 6 ? [blocks * 10, 'minute'] : blocks < 288 ? [Math.floor(blocks / 6), 'hour'] : [Math.floor(blocks / 144), 'day'];
+  return 'about ' + count + ' ' + unit + (count === 1 ? '' : 's');
+}
+
 export function reason(s: ExternalSwap) {
   if (s.unknownSpend) return 'Roux could not identify the transaction that spent this deposit. Check both wallets and the transaction before taking further action.';
   if (s.providerRefunded) return 'The provider reclaimed the Bitcoin deposit. Check your Lightning wallet for the payment outcome.';
@@ -44,7 +52,12 @@ export function reason(s: ExternalSwap) {
   }
 }
 
-export function closeAdvice(s: ExternalSwap, otherOpen: boolean) {
+// Omit the chain when its latest height is stale, so no estimate is shown.
+export function closeAdvice(s: ExternalSwap, otherOpen: boolean, chain?: { network: string; tip: number }) {
+  const left = (height: number) => {
+    const time = chain && blockTime(height - chain.tip, chain.network);
+    return time ? ', ' + time + ' from now' : '';
+  };
   if (s.unknownSpend) return { title: 'Check both wallets', text: 'Keep your recovery backup and investigate this spend.' };
   if (['CLAIMED', 'SETTLED', 'REFUNDED'].includes(s.state) || s.providerRefunded) {
     if (otherOpen) return { title: 'Other swaps are still open', text: 'Check History before closing this tab.' };
@@ -58,8 +71,8 @@ export function closeAdvice(s: ExternalSwap, otherOpen: boolean) {
   }
   if (s.deadline) return { title: 'Keep monitoring', text: 'Leave this tab open to detect a claim or provider refund.' };
   return { title: 'Keep this tab open and unlocked', text: s.direction === 'reverse'
-    ? 'Roux must publish the claim before block ' + s.claimCutoff!.toLocaleString('en-US') + '. If interrupted, reopen and unlock promptly.'
-    : 'If payment fails, return to request a refund from block ' + s.refundHeight.toLocaleString('en-US') + '. Refunds require your approval.' };
+    ? 'Roux must publish the claim before block ' + s.claimCutoff!.toLocaleString('en-US') + left(s.claimCutoff!) + '. If interrupted, reopen and unlock promptly.'
+    : 'If payment fails, return to request a refund from block ' + s.refundHeight.toLocaleString('en-US') + left(s.refundHeight) + '. Refunds require your approval.' };
 }
 
 export function resumeRoute(swaps: Pick<ExternalSwap, 'state' | 'id'>[], done: (s: {state: string}) => boolean) {

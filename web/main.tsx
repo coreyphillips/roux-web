@@ -5,7 +5,7 @@ import type { Connection, Snapshot } from '../shared.js';
 import { BrowserConnections } from './BrowserConnections.js';
 import { currentSession, changeSession } from './local.js';
 import { browser, request, post, SignInRequired } from './api.js';
-import { Activity, Composer, CopyValue, Detail } from './Swap.js';
+import { Activity, Composer, CopyValue, Detail, tabTitle } from './Swap.js';
 import { External } from './ExternalSwap.js';
 import type { ExternalEngine } from './external.js';
 import { ThemePicker } from './ThemePicker.js';
@@ -69,6 +69,9 @@ function App() {
   const [screen, id] = hash.slice(1).split('/');
   const current = screen || 'swap';
   const navPage = ['resume','restore'].includes(current) ? 'history' : current;
+
+  const heading = tabTitle(offline || !state ? [] : state.swaps, id);
+  useEffect(() => { document.title = heading; }, [heading]);
 
   const refresh = useCallback(async () => {
     const version = ++sequence.current;

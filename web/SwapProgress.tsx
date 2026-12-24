@@ -18,11 +18,11 @@ export function transactions(swap: ExternalSwap) {
 export function SwapProgress({engine, swap}: Props) {
   const done = finished(swap);
   const otherOpen = engine.snapshot().swaps.some(s => s.id !== swap.id && !finished(s));
-  const advice = closeAdvice(swap, otherOpen);
   const tip = engine.currentHeight;
   const checked = engine.heightUpdatedAt;
   const stale = !tip || !checked || Date.now() - checked > 120000 || swap.syncIssue;
   const depth = stale ? undefined : fundingDepth(swap, tip);
+  const advice = closeAdvice(swap, otherOpen, stale ? undefined : { network: engine.config.network, tip });
   const detail = reason(swap);
   const payout = swap.claimHeight ?? swap.refundConfirmationHeight;
   const claimAmount = swap.direction === 'reverse' && swap.claimTxid && swap.claimFeeSat !== undefined &&

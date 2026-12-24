@@ -11,13 +11,13 @@ import { hostedPages, networks, openedAsFile } from './browserSettings.js';
 import { ProviderFields, RestoreDefault } from './ProviderFields.js';
 import { rememberConfig, savedProviders, sessionOnly } from './providers.js';
 import { changeSession, startDemo } from './local.js';
-import { Activity, Coin, CopyValue, title } from './Swap.js';
+import { Activity, Coin, CopyValue, editAmount, title } from './Swap.js';
 import {
   createExternalEngine, defaults, esploraDefaults, finished, SwapInputError, parseAmount,
   type ExternalConfig, type ExternalEngine, type ExternalSwap, type Review, type Unlock
 } from './external.js';
 import { SwapProgress, transactions } from './SwapProgress.js';
-import { resumeRoute } from './progress.js';
+import { blockTime, resumeRoute } from './progress.js';
 import './external.css';
 
 type Props = { engine: ExternalEngine };
@@ -96,6 +96,8 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
         await engine.unlock({ vault: slot, passphrase, backup, acceptMainnet: form.has('accept') });
       }
       if (review && !restore) {
+        // Each attempt needs a fresh invoice. Do not refill the form after leaving it.
+        draft = { network: '', ...blank };
         const id = await engine.create(review);
         location.hash = 'swap/' + id;
       } else if (!location.hash.startsWith('#swap/')) {
@@ -136,7 +138,8 @@ function Recovery({engine, review, onBack}: Props & {review?: Review; onBack?: (
   </form>;
 }
 
-function Totals({ data }: { data: Review | ExternalSwap }) {
+function Totals({ data, network }: { data: Review | ExternalSwap; network: string }) {
+  const wait = blockTime(data.confirmations, network);
   const reverse = data.direction === 'reverse';
   const estimated = 'estimatedClaimSat' in data;
   const fee = estimated ? data.estimatedClaimSat : 'claimFeeSat' in data ? data.claimFeeSat : undefined;
@@ -154,7 +157,7 @@ function Totals({ data }: { data: Review | ExternalSwap }) {
         <dt>On-chain amount</dt><dd>{sats(data.amountSat)}</dd>
         <dt>{estimated ? 'Estimated miner fee' : 'Claim fee'}</dt><dd>{sats(fee)}</dd>
       </>}
-      {!('funded' in data && data.funded) && <><dt>Funding confirmations</dt><dd>{data.confirmations}</dd></>}
+      {!('funded' in data && data.funded) && <><dt>Funding confirmations</dt><dd>{data.confirmations}{wait && ' · ' + wait}</dd></>}
     </dl>
     <p className="muted note">{reverse
       ? 'Your wallet may add a routing fee. The miner fee comes out of the on-chain amount and can reach ' + sats(data.claimCapSat!) + '.'
@@ -163,18 +166,20 @@ function Totals({ data }: { data: Review | ExternalSwap }) {
   </>;
 }
 
+// Keep an unfinished form while the user checks Settings or History. Memory only.
+// Addresses and invoices must not reach browser storage or another network.
+const blank = { reverse: true, amount: '', invoice: '', destination: '', refund: '' };
+let draft = { network: '', ...blank };
+
 function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | undefined }) {
-  const [reverse, flip] = useState(true);
-  const [amount, setAmount] = useState('');
-  const [invoice, setInvoice] = useState('');
-  const [destination, setDestination] = useState('');
-  const [refund, setRefund] = useState('');
+  const network = engine.config.network;
+  const [form, setForm] = useState(() => draft.network === network ? draft : { network, ...blank });
+  const { reverse, amount, invoice, destination, refund } = form;
   const [review, setReview] = useState<Review>();
   const [protect, setProtect] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState<{field?: string; text: string}>();
+  const [error, fail] = useState<{field?: string; text: string; nearestSat?: number}>();
   const address = reverse ? destination : refund;
-  const network = engine.config.network;
   const pending = engine.snapshot().swaps.filter(s => !finished(s));
   const file = openedAsFile();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -188,6 +193,15 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
   useEffect(() => {
     if (error?.field && !busy) document.getElementById(error.field)?.focus();
   }, [error, busy]);
+
+  useEffect(() => { draft = form; }, [form]);
+  // Merge into the latest form. A paste can finish after another field changes.
+  const update = (next: Partial<typeof blank>) => setForm(previous => ({ ...previous, ...next }));
+  const setAmount = (value: string) => update({amount: value});
+  function change(next: Partial<typeof blank>) {
+    fail(undefined);
+    update(next);
+  }
 
   async function request(e: FormEvent) {
     e.preventDefault();
@@ -204,7 +218,7 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
         : { direction: 'submarine', invoice, address });
       setReview(result);
     } catch (err) {
-      fail({text: message(err), field: err instanceof SwapInputError ? err.field : undefined});
+      fail({text: message(err), ...(err instanceof SwapInputError && {field: err.field, nearestSat: err.nearestSat})});
     } finally { setBusy(false); }
   }
 
@@ -218,10 +232,10 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
       <NetworkBadge network={network}/></div>
     {protect ? <details className="review-summary">
       <summary><span>You send</span><b>{sats(reverse ? review.invoiceSat : review.amountSat)}</b><ChevronDown size={16}/></summary>
-      <Totals data={review}/>
+      <Totals data={review} network={network}/>
       {review.invoice && <CopyValue label="Receiving invoice" value={review.invoice}/>}
     </details> : <>
-      <Totals data={review}/>
+      <Totals data={review} network={network}/>
       {review.invoice && <CopyValue label="Receiving invoice" value={review.invoice}/>}
       <p className="notice note"><Clock3 size={17}/><span><strong>Keep this tab open.</strong> {review.invoice
         ? 'The provider gets your invoice and attempts payment after confirmation. If unpaid, request a refund after the timeout.'
@@ -253,14 +267,14 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
         : 'Pay on-chain to receive sats over Lightning.'}</p>
       <form autoComplete="off" onSubmit={request} className="browser-connections">
         <fieldset disabled={busy} className="setup">
-          <DirectionPicker reverse={reverse} toggle={() => {flip(!reverse); fail(undefined);}}/>
+          <DirectionPicker reverse={reverse} toggle={() => change({reverse: !reverse})}/>
           {reverse ? <div className="swap-field">
             <label htmlFor="amount">On-chain amount</label>
             <div className="amount-field">
               <input id="amount" aria-label="On-chain amount in sats" aria-describedby="amount-hint"
                 aria-invalid={!!amountError} required inputMode="numeric" placeholder="0" value={amount}
-                onChange={e => {fail(undefined); setAmount(e.target.value);}}
-                onFocus={e => {if (parseAmount(amount)) setAmount(amount.replaceAll(',', '')); e.target.select();}}
+                onChange={e => change({amount: e.target.value})}
+                onFocus={e => editAmount(e.target, parseAmount(amount) ? amount.replaceAll(',', '') : amount, setAmount)}
                 onBlur={() => {
                   const n = Number(amount);
                   if (/^\d+$/.test(amount) && Number.isSafeInteger(n)) setAmount(n.toLocaleString('en-US'));
@@ -269,13 +283,19 @@ function Composer({ engine, saved }: Props & { saved: boolean | 'unavailable' | 
             </div>
             <p id="amount-hint" role={amountError ? 'alert' : undefined} className={amountError ? 'error' : 'muted note'}>
               {amountError || 'The miner fee is deducted from this amount.'}</p>
+            {amountError && error?.nearestSat && <button type="button" className="use-amount" onClick={e => {
+              const form = e.currentTarget.form;
+              change({amount: error.nearestSat!.toLocaleString('en-US')});
+              // This button is about to disappear. Keep keyboard focus on the next step.
+              form?.querySelector<HTMLElement>('[type=submit]')?.focus();
+            }}>Use {sats(error.nearestSat)}</button>}
           </div> : <Destination key="invoice" id="invoice" label="Lightning invoice" multiline value={invoice}
             placeholder="Fixed-amount BOLT 11 invoice" error={error?.field === 'invoice' ? error.text : undefined}
-            onChange={value => {fail(undefined); setInvoice(value);}}
+            onChange={value => change({invoice: value})}
             hint="Use a fresh invoice with time for confirmation."/>}
           <Destination key={reverse ? 'receive' : 'refund'} id="address" label={reverse ? 'Bitcoin receive address' : 'Bitcoin refund address'}
             placeholder={addressHint} value={address} error={error?.field === 'address' ? error.text : undefined}
-            onChange={value => {fail(undefined); (reverse ? setDestination : setRefund)(value);}}
+            onChange={value => change(reverse ? {destination: value} : {refund: value})}
             hint={reverse ? undefined : 'For refunds if the invoice goes unpaid.'}/>
           {error && !error.field && <p role="alert" className="error">{error.text}</p>}
           <button type="submit" className="primary" disabled={busy || !address.trim() || !(reverse ? amount.trim() : invoice.trim())}>
@@ -313,7 +333,7 @@ function Detail({ engine, swap }: Props & { swap: ExternalSwap }) {
     <SwapProgress swap={swap} engine={engine}/>
     <details className="review-summary">
       <summary><span>Amounts and fees</span><b>{sats(swap.direction === 'reverse' ? swap.invoiceSat : swap.amountSat)}</b><ChevronDown size={16}/></summary>
-      <Totals data={swap}/>
+      <Totals data={swap} network={engine.config.network}/>
     </details>
     {swap.canRefund && <form className="browser-connections setup" onSubmit={refund}>
       <h2>Refund deposit</h2>

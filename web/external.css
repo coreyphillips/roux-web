@@ -34,6 +34,11 @@
 .swap-field > div:has([aria-invalid="true"]) {border-color: var(--hot)}
 .amount-field input {font-size: clamp(25px, 5vw, 32px); font-weight: 620; letter-spacing: -.9px; line-height: 1.25; font-variant-numeric: tabular-nums}
 .amount-field .unit {font-size: 16px}
+.use-amount {
+  justify-self: start; font-size: 13px; font-weight: 650; min-height: 36px; padding: 0 12px;
+  border-radius: 9px; background: var(--wash); color: var(--hot);
+}
+.use-amount:hover {background: var(--pale)}
 .paste-field {padding-right: 8px}
 .paste-field:has(textarea) {align-items: flex-start}
 .external-form .paste-field textarea {font: 16px/1.45 'DM Sans', sans-serif; resize: vertical}
